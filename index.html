@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pelletier's Playground</title>
+<style>
+  :root{
+    --bg:#fafafa; --fg:#16181d; --muted:#6b7280; --line:#e0e0e0;
+    --card:#ffffff; --accent:#2f7d3b; --accent-fg:#ffffff; --err:#b3261e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101214; --fg:#eceff1; --muted:#9aa3ab; --line:#2b2f34;
+      --card:#17191c; --accent:#57a85f; --accent-fg:#0b0e0b; --err:#e07a72;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  .hidden{display:none !important}
+  main{max-width:720px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:24px 0 16px}
+  h2{font-size:22px;margin:20px 0 12px}
+  h3{font-size:16px;margin:22px 0 8px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:10px 14px}
+  button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);width:100%;padding:12px}
+  button.link{background:none;border:none;color:var(--accent);padding:6px 2px}
+  button:disabled{opacity:.55;cursor:default}
+  button.active{border-color:var(--accent);color:var(--accent)}
+  input{font:inherit;width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);margin:0 0 10px}
+  .error{color:var(--err);min-height:1.2em;font-size:14px}
+  .nudge{color:var(--muted);font-size:14px}
+  .small{color:var(--muted);font-size:13px}
+  .or{text-align:center;color:var(--muted);margin:12px 0;font-size:13px}
+  .hint{color:var(--muted);font-size:13px;margin:4px 0 10px}
+
+  #topbar{border-bottom:1px solid var(--line);background:var(--card)}
+  #topbar .inner{max-width:720px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  #topbar .brand{font-weight:700;margin-right:auto}
+  #topbar nav{display:flex;gap:6px}
+  #topbar nav button{padding:7px 10px}
+  #who{color:var(--muted);font-size:14px}
+
+  .card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px;margin:0 0 12px}
+  .card .gname{font-size:18px;font-weight:600}
+  .card .gmeta{color:var(--muted);font-size:13px;margin:2px 0 12px}
+  .card .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .card .row a{text-decoration:none}
+  .btn{display:inline-block;font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:10px 16px;cursor:pointer}
+  .btn.host-go{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+  .btn.locked{opacity:.55;cursor:default}
+  .pkg{margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+  .pkg .price{font-weight:600}
+
+  .stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+  .stats div{min-width:64px}
+  .stats .num{font-size:20px;font-weight:700}
+  .stats .lab{color:var(--muted);font-size:12px}
+  .nemline{padding:6px 0;border-bottom:1px solid var(--line)}
+  .nemline:last-child{border-bottom:none}
+
+  #boardPicker{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:15px}
+  th{color:var(--muted);font-weight:600;font-size:13px}
+  tr.me td{font-weight:700;color:var(--accent)}
+  #ownLine{margin-top:10px;font-size:14px}
+
+  #helpBtn{position:fixed;right:14px;bottom:14px;width:40px;height:40px;border-radius:50%;padding:0;font-weight:700}
+  #helpOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+  #helpOverlay .box{background:var(--card);color:var(--fg);border-radius:10px;max-width:420px;width:100%;padding:18px}
+  #helpOverlay p{margin:8px 0;font-size:14px}
+</style>
+</head>
+<body>
+
+<header id="topbar" class="hidden">
+  <div class="inner">
+    <div class="brand">Pelletier's Playground</div>
+    <nav>
+      <button id="navLauncher" type="button">Games</button>
+      <button id="navDashboard" type="button">Dashboard</button>
+      <button id="navBoards" type="button">Leaderboards</button>
+    </nav>
+    <span id="who"></span>
+    <button id="signoutBtn" type="button">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <section id="view-splash" class="view"><p class="nudge">Loading…</p></section>
+
+  <section id="view-signin" class="view hidden">
+    <h1>Pelletier's Playground</h1>
+    <p id="signinNudge" class="nudge hidden">Guest — scores not saved</p>
+    <button id="googleBtn" class="primary" type="button">Continue with Google</button>
+    <div class="or">or</div>
+    <form id="emailForm">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button id="emailSubmit" class="primary" type="submit">Sign in</button>
+    </form>
+    <button id="modeToggle" class="link" type="button">Create account</button>
+    <p id="authError" class="error"></p>
+    <button id="guestBtn" class="link" type="button">Play as guest</button>
+  </section>
+
+  <section id="view-claim" class="view hidden">
+    <h2>Pick a username</h2>
+    <form id="claimForm">
+      <input id="claimInput" type="text" placeholder="Username" maxlength="16" autocomplete="off">
+      <button class="primary" type="submit">Claim</button>
+    </form>
+    <p class="hint">3–16 letters, numbers, _</p>
+    <p id="claimError" class="error"></p>
+    <button id="claimGuest" class="link" type="button">Play as guest</button>
+  </section>
+
+  <section id="view-launcher" class="view hidden">
+    <p id="guestLine" class="nudge hidden">Guest — scores not saved</p>
+    <div id="cards"></div>
+  </section>
+
+  <section id="view-dashboard" class="view hidden">
+    <h2 id="dashName"></h2>
+    <p id="acctLine" class="small"></p>
+    <div id="statCards"></div>
+    <h3>Nemesis</h3>
+    <div id="nemesisList"></div>
+    <h3>Hosting</h3>
+    <div id="pkgLine"></div>
+  </section>
+
+  <section id="view-boards" class="view hidden">
+    <h2>Leaderboards</h2>
+    <div id="boardPicker"></div>
+    <table>
+      <thead><tr><th>#</th><th>Player</th><th>Wins</th><th>Best</th><th>Plays</th></tr></thead>
+      <tbody id="boardBody"></tbody>
+    </table>
+    <p id="boardEmpty" class="nudge hidden">No scores yet.</p>
+    <div id="ownLine"></div>
+  </section>
+</main>
+
+<button id="helpBtn" type="button" title="Help">?</button>
+<div id="helpOverlay" class="hidden">
+  <div class="box">
+    <p><strong>Play</strong> — Join is free. Enter the host's code in the game.</p>
+    <p><strong>Scores</strong> — Sign in and finish a match to save scores and play time.</p>
+    <p><strong>Host</strong> — Hosting needs the Game Package: $30, one time.</p>
+    <p><strong>Nemesis</strong> — Lose 4+ games to the same player and they show up on your dashboard.</p>
+    <button id="helpClose" class="primary" type="button">Close</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+var FIREBASE_CONFIG = {
+      apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
+      authDomain: "paint-garden.firebaseapp.com",
+      projectId: "paint-garden",
+      storageBucket: "paint-garden.firebasestorage.app",
+      messagingSenderId: "385292682503",
+      appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
+      measurementId: "G-6NGD6YSB52"
+    };
+
+var GAMES = [
+  { slug: "archery", name: "Ryan's Range of Recklessness", file: "archery.html", meta: "3 min rounds" },
+  { slug: "paint-garden", name: "Paint Garden", file: "paint-garden.html", meta: "Up to 10 · 10 min" },
+  { slug: "basketball-free-throw-shooter", name: "Basketball Free-Throw", file: "freethrow.html", meta: "Up to 8 · 90 sec" },
+  { slug: "climbordie", name: "Climb or Die!", file: "climbordie.html", meta: "Up to 8 · Last one up" }
+];
+
+firebase.initializeApp(FIREBASE_CONFIG);
+var auth = firebase.auth();
+var db = firebase.firestore();
+var serverTime = firebase.firestore.FieldValue.serverTimestamp;
+
+var state = {
+  authReady: false,
+  user: null,
+  profile: null,
+  profileLoaded: false,
+  guest: sessionStorage.getItem("pp_guest") === "1",
+  emailMode: "in",
+  boardSlug: "archery",
+  statsCache: {}
+};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function fmtPlayTime(sec){
+  sec = Math.max(0, Math.floor(sec || 0));
+  var m = Math.floor(sec / 60), h = Math.floor(m / 60), r = m % 60;
+  return h > 0 ? (h + "h " + r + "m") : (r + "m");
+}
+
+var VIEWS = ["splash", "signin", "claim", "launcher", "dashboard", "boards"];
+function show(name){
+  VIEWS.forEach(function(v){ $("view-" + v).classList.toggle("hidden", v !== name); });
+  var inApp = state.user || state.guest;
+  var bar = (name === "launcher" || name === "dashboard" || name === "boards") && inApp;
+  $("topbar").classList.toggle("hidden", !bar);
+  if (bar){
+    $("who").textContent = state.user
+      ? (state.profile && state.profile.username ? state.profile.username : "")
+      : "Guest";
+    $("signoutBtn").textContent = state.user ? "Sign out" : "Sign in";
+    $("navLauncher").classList.toggle("active", name === "launcher");
+    $("navDashboard").classList.toggle("active", name === "dashboard");
+    $("navBoards").classList.toggle("active", name === "boards");
+  }
+  if (name === "launcher") renderLauncher();
+  window.scrollTo(0, 0);
+}
+
+function route(){
+  if (!state.authReady || (state.user && !state.profileLoaded)){ show("splash"); return; }
+  if (state.user){
+    if (state.profile && state.profile.username) show("launcher");
+    else show("claim");
+  } else if (state.guest){
+    show("launcher");
+  } else {
+    show("signin");
+  }
+}
+
+function ensureProfile(user){
+  var ref = db.collection("users").doc(user.uid);
+  return ref.get().then(function(snap){
+    if (snap.exists) return snap.data();
+    var data = { email: user.email || "", createdAt: serverTime() };
+    return ref.set(data).then(function(){ return data; });
+  });
+}
+
+auth.onAuthStateChanged(function(user){
+  state.user = user;
+  state.authReady = true;
+  if (user){
+    state.guest = false;
+    sessionStorage.removeItem("pp_guest");
+    state.profileLoaded = false;
+    ensureProfile(user).then(function(profile){
+      state.profile = profile;
+      state.profileLoaded = true;
+      route();
+    }).catch(function(){
+      state.profile = null;
+      state.profileLoaded = true;
+      route();
+    });
+  } else {
+    state.profile = null;
+    state.profileLoaded = false;
+    route();
+  }
+});
+
+/* ---------- sign-in ---------- */
+$("googleBtn").addEventListener("click", function(){
+  $("authError").textContent = "";
+  var provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).catch(function(e){
+    if (e && (e.code === "auth/popup-blocked" ||
+              e.code === "auth/operation-not-supported-in-this-environment" ||
+              e.code === "auth/internal-error")){
+      auth.signInWithRedirect(provider);
+    } else if (e && e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request"){
+      $("authError").textContent = "Sign-in failed.";
+    }
+  });
+});
+
+$("modeToggle").addEventListener("click", function(){
+  state.emailMode = state.emailMode === "in" ? "up" : "in";
+  $("emailSubmit").textContent = state.emailMode === "in" ? "Sign in" : "Create account";
+  $("modeToggle").textContent = state.emailMode === "in" ? "Create account" : "Sign in";
+  $("authError").textContent = "";
+});
+
+$("emailForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  $("authError").textContent = "";
+  var email = $("email").value.trim();
+  var pw = $("password").value;
+  var p = state.emailMode === "in"
+    ? auth.signInWithEmailAndPassword(email, pw)
+    : auth.createUserWithEmailAndPassword(email, pw);
+  p.catch(function(){ $("authError").textContent = "Sign-in failed."; });
+});
+
+function goGuest(){
+  state.guest = true;
+  sessionStorage.setItem("pp_guest", "1");
+  route();
+}
+$("guestBtn").addEventListener("click", goGuest);
+$("claimGuest").addEventListener("click", goGuest);
+
+$("signoutBtn").addEventListener("click", function(){
+  if (state.user){
+    auth.signOut();
+  } else {
+    state.guest = false;
+    sessionStorage.removeItem("pp_guest");
+    route();
+  }
+});
+
+/* ---------- username claim ---------- */
+$("claimForm").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  $("claimError").textContent = "";
+  var name = $("claimInput").value.trim();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(name)){
+    $("claimError").textContent = "3–16 letters, numbers, _";
+    return;
+  }
+  var lower = name.toLowerCase();
+  var uid = state.user.uid;
+  var unameRef = db.collection("usernames").doc(lower);
+  var userRef = db.collection("users").doc(uid);
+  unameRef.get().then(function(snap){
+    if (snap.exists){ $("claimError").textContent = "Taken."; return null; }
+    return db.runTransaction(function(tx){
+      return tx.get(unameRef).then(function(doc){
+        if (doc.exists) throw new Error("taken");
+        tx.set(unameRef, { uid: uid, username: name, createdAt: serverTime() });
+        tx.update(userRef, { username: name, usernameLower: lower });
+      });
+    }).then(function(){
+      state.profile = state.profile || {};
+      state.profile.username = name;
+      state.profile.usernameLower = lower;
+      route();
+    });
+  }).catch(function(e){
+    $("claimError").textContent = (e && e.message === "taken") ? "Taken." : "Try again.";
+  });
+});
+
+/* ---------- launcher ---------- */
+function renderLauncher(){
+  $("guestLine").classList.toggle("hidden", !!state.user);
+  var owns = !!(state.profile && state.profile.hostPackage === true);
+  var html = "";
+  GAMES.forEach(function(g){
+    html += '<div class="card"><div class="gname">' + esc(g.name) + '</div>' +
+      '<div class="gmeta">' + esc(g.meta) + '</div><div class="row">';
+    if (state.user && owns){
+      html += '<a class="btn host-go" href="' + g.file + '">Host</a>';
+    } else if (state.user){
+      html += '<span class="btn locked">Host · Locked</span>';
+    } else {
+      html += '<button class="btn" data-host="' + g.slug + '">Host</button>';
+    }
+    html += '<a class="btn" href="' + g.file + '">Join</a></div>';
+    if (state.user && !owns){
+      html += '<div class="pkg"><span class="price">$30 — Game Package</span>' +
+        '<button type="button" disabled>Get the package — coming soon</button></div>';
+    }
+    html += '</div>';
+  });
+  $("cards").innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-host]"), function(b){
+    b.addEventListener("click", function(){
+      $("signinNudge").classList.remove("hidden");
+      show("signin");
+    });
+  });
+}
+
+/* ---------- nav ---------- */
+$("navLauncher").addEventListener("click", function(){ show("launcher"); });
+$("navBoards").addEventListener("click", function(){ show("boards"); loadBoard(state.boardSlug); });
+$("navDashboard").addEventListener("click", function(){
+  if (!state.user){
+    $("signinNudge").classList.remove("hidden");
+    show("signin");
+    return;
+  }
+  show("dashboard");
+  loadDashboard();
+});
+
+/* ---------- dashboard ---------- */
+function statCard(g, d){
+  if (!d || !d.plays) return "";
+  return '<div class="card"><div class="gname">' + esc(g.name) + '</div><div class="stats">' +
+    '<div><div class="num">' + (d.plays || 0) + '</div><div class="lab">Plays</div></div>' +
+    '<div><div class="num">' + (d.wins || 0) + '</div><div class="lab">Wins</div></div>' +
+    '<div><div class="num">' + (d.bestScore || 0) + '</div><div class="lab">Best</div></div>' +
+    '<div><div class="num">' + (d.totalScore || 0) + '</div><div class="lab">Total</div></div>' +
+    '<div><div class="num">' + fmtPlayTime(d.playSeconds) + '</div><div class="lab">Play time</div></div>' +
+    '</div></div>';
+}
+
+function loadDashboard(){
+  var uid = state.user.uid;
+  var p = state.profile || {};
+  $("dashName").textContent = p.username || "";
+  var since = "";
+  if (p.createdAt && p.createdAt.toDate) since = p.createdAt.toDate().toLocaleDateString();
+  $("acctLine").textContent = (p.email || state.user.email || "") + (since ? " · since " + since : "");
+
+  var jobs = GAMES.map(function(g){
+    return db.collection("stats").doc(g.slug + "_" + uid).get().then(function(s){
+      state.statsCache[g.slug] = s.exists ? s.data() : null;
+      return { game: g, data: state.statsCache[g.slug] };
+    }).catch(function(){ return { game: g, data: null }; });
+  });
+  Promise.all(jobs).then(function(rows){
+    var html = "";
+    rows.forEach(function(r){ html += statCard(r.game, r.data); });
+    $("statCards").innerHTML = html || '<p class="nudge">No games yet.</p>';
+  });
+
+  db.collection("h2h")
+    .where("loserUid", "==", uid)
+    .where("losses", ">=", 4)
+    .orderBy("losses", "desc")
+    .get().then(function(snap){
+      if (snap.empty){ $("nemesisList").innerHTML = '<p class="nudge">No nemesis yet.</p>'; return; }
+      var html = "";
+      snap.forEach(function(doc){
+        var d = doc.data();
+        html += '<div class="nemline"><strong>' + esc(d.winnerName) + '</strong> — your nemesis · ' +
+          (d.losses || 0) + ' losses</div>';
+      });
+      $("nemesisList").innerHTML = html;
+    }).catch(function(){
+      $("nemesisList").innerHTML = '<p class="nudge">No nemesis yet.</p>';
+    });
+
+  if (p.hostPackage === true){
+    $("pkgLine").innerHTML = '<p>Game Package: Owned</p>';
+  } else {
+    $("pkgLine").innerHTML = '<p>Game Package: Not owned — $30</p>' +
+      '<button type="button" disabled>Get the package — coming soon</button>';
+  }
+}
+
+/* ---------- leaderboards ---------- */
+function renderPicker(){
+  var html = "";
+  GAMES.forEach(function(g){
+    html += '<button type="button" data-board="' + g.slug + '"' +
+      (g.slug === state.boardSlug ? ' class="active"' : '') + '>' + esc(g.name) + '</button>';
+  });
+  $("boardPicker").innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-board]"), function(b){
+    b.addEventListener("click", function(){ loadBoard(b.getAttribute("data-board")); });
+  });
+}
+
+function ownLine(slug, inBoard){
+  var el = $("ownLine");
+  el.innerHTML = "";
+  if (!state.user || inBoard) return;
+  var cached = state.statsCache[slug];
+  function render(d){
+    if (d && d.plays){
+      el.textContent = "You — " + (d.wins || 0) + " wins · best " + (d.bestScore || 0) + " · " + (d.plays || 0) + " plays";
+    }
+  }
+  if (cached !== undefined && cached !== null){ render(cached); return; }
+  if (cached === null) return;
+  db.collection("stats").doc(slug + "_" + state.user.uid).get().then(function(s){
+    state.statsCache[slug] = s.exists ? s.data() : null;
+    render(state.statsCache[slug]);
+  }).catch(function(){});
+}
+
+function loadBoard(slug){
+  state.boardSlug = slug;
+  renderPicker();
+  $("boardBody").innerHTML = "";
+  $("boardEmpty").classList.add("hidden");
+  $("ownLine").innerHTML = "";
+  db.collection("stats")
+    .where("game", "==", slug)
+    .orderBy("wins", "desc")
+    .orderBy("bestScore", "desc")
+    .limit(25)
+    .get().then(function(snap){
+      var html = "", rank = 0, inBoard = false;
+      snap.forEach(function(doc){
+        var d = doc.data();
+        rank++;
+        var me = state.user && d.uid === state.user.uid;
+        if (me) inBoard = true;
+        html += '<tr' + (me ? ' class="me"' : '') + '><td>' + rank + '</td><td>' + esc(d.username) +
+          '</td><td>' + (d.wins || 0) + '</td><td>' + (d.bestScore || 0) + '</td><td>' + (d.plays || 0) + '</td></tr>';
+      });
+      $("boardBody").innerHTML = html;
+      $("boardEmpty").classList.toggle("hidden", rank > 0);
+      ownLine(slug, inBoard);
+    }).catch(function(){
+      $("boardEmpty").classList.remove("hidden");
+    });
+}
+
+/* ---------- help ---------- */
+$("helpBtn").addEventListener("click", function(){ $("helpOverlay").classList.remove("hidden"); });
+$("helpClose").addEventListener("click", function(){ $("helpOverlay").classList.add("hidden"); });
+$("helpOverlay").addEventListener("click", function(e){
+  if (e.target === $("helpOverlay")) $("helpOverlay").classList.add("hidden");
+});
+
+route();
+</script>
+</body>
+</html>

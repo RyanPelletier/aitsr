@@ -1504,7 +1504,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var st = game.standings();
       var winner = st.filter(function(s){ return s.winner; })[0];
       hostBroadcast("ended", { standings:st, winnerId:game.winnerId });
-      /* Pelletier's Playground results (spec §2.1): exactly one extra
+      /* All in the Same Room results (spec §2.1): exactly one extra
          broadcast, on the normal bus — eliminated players are still
          connected and spectating, and their phones must receive it too.
          Signed-in phones bank their own stats from this; the host

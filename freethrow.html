@@ -1291,7 +1291,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var top = standings.length ? standings[0].score : 0;
       var winners = standings.filter(function(s){ return s.score === top; });
       hostBroadcast("ended", { standings:standings, winners:winners.map(function(w){ return w.id; }), top:top });
-      /* Pelletier's Playground results broadcast (spec §2.1): exactly
+      /* All in the Same Room results broadcast (spec §2.1): exactly
          one per match. won = top scorer(s) — a tie flags every tied
          leader, and an all-zero round flags nobody (the game declares
          "No baskets!"). Bots and guests carry uid null and never

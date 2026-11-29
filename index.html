@@ -4,15 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>All in the Same Room</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <style>
   :root{
-    --bg:#fafafa; --fg:#16181d; --muted:#6b7280; --line:#e0e0e0;
-    --card:#ffffff; --accent:#2f7d3b; --accent-fg:#ffffff; --err:#b3261e;
+    --bg:#F7F3EC; --fg:#23211E; --muted:#7A7264; --line:#E2DACA;
+    --card:#FFFDF8; --accent:#2F7E79; --accent-fg:#FFFDF8; --err:#B3261E;
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --bg:#101214; --fg:#eceff1; --muted:#9aa3ab; --line:#2b2f34;
-      --card:#17191c; --accent:#57a85f; --accent-fg:#0b0e0b; --err:#e07a72;
+      --bg:#1D1A16; --fg:#F2EDE3; --muted:#A79C8A; --line:#3A352C;
+      --card:#26221C; --accent:#4FA8A0; --accent-fg:#101410; --err:#E07A72;
     }
   }
   *{box-sizing:border-box}
@@ -70,13 +71,34 @@
   #helpOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
   #helpOverlay .box{background:var(--card);color:var(--fg);border-radius:10px;max-width:420px;width:100%;padding:18px}
   #helpOverlay p{margin:8px 0;font-size:14px}
+
+  .hero{text-align:center;padding:30px 0 4px}
+  .hero .mark{width:104px;height:104px}
+  .wordmark{font-size:33px;font-weight:800;letter-spacing:.13em;line-height:1.15;margin:18px 0 10px;text-transform:uppercase}
+  .tagline{color:var(--muted);font-size:16px;margin:0 0 22px}
+  .cta-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .cta-row .primary{width:auto;padding:12px 24px}
+  .cta-row button{padding:12px 24px}
+  .secttl{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:28px 0 10px}
+  .steps{display:flex;gap:10px;flex-wrap:wrap}
+  .step{flex:1;min-width:150px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px}
+  .step .n{font-size:22px;font-weight:800}
+  .step p{margin:6px 0 0;font-size:14px}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+  .hostband{border-radius:10px;background:#D9A441;color:#23211E;padding:18px 16px;margin:0 0 12px;text-align:center}
+  .hostband .big{font-size:19px;font-weight:800;letter-spacing:.03em}
+  .hostband p{margin:6px 0 12px;font-size:14px}
+  .hostband button{background:#23211E;color:#F7F3EC;border-color:#23211E}
+  .authbox{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:16px;margin:0 0 12px}
+  #topbar .brand{display:flex;align-items:center;gap:8px}
+  #topbar .brand img{width:24px;height:24px}
 </style>
 </head>
 <body>
 
 <header id="topbar" class="hidden">
   <div class="inner">
-    <div class="brand">All in the Same Room</div>
+    <div class="brand"><img src="logo.svg" alt="">All in the Same Room</div>
     <nav>
       <button id="navLauncher" type="button">Games</button>
       <button id="navDashboard" type="button">Dashboard</button>
@@ -91,18 +113,46 @@
   <section id="view-splash" class="view"><p class="nudge">Loading…</p></section>
 
   <section id="view-signin" class="view hidden">
-    <h1>All in the Same Room</h1>
-    <p id="signinNudge" class="nudge hidden">Guest — scores not saved</p>
-    <button id="googleBtn" class="primary" type="button">Continue with Google</button>
-    <div class="or">or</div>
-    <form id="emailForm">
-      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
-      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
-      <button id="emailSubmit" class="primary" type="submit">Sign in</button>
-    </form>
-    <button id="modeToggle" class="link" type="button">Create account</button>
-    <p id="authError" class="error"></p>
-    <button id="guestBtn" class="link" type="button">Play as guest</button>
+    <div class="hero">
+      <img class="mark" src="logo.svg" alt="All in the Same Room logo">
+      <div class="wordmark">All in the<br>Same Room</div>
+      <p class="tagline">Party games on the big screen. Everyone plays on their phone.</p>
+      <div class="cta-row">
+        <button id="heroGuest" class="primary" type="button">Play as guest</button>
+        <button id="heroSignin" type="button">Sign in</button>
+      </div>
+      <p id="signinNudge" class="nudge hidden">Guest — scores not saved</p>
+    </div>
+
+    <div class="secttl">How it works</div>
+    <div class="steps">
+      <div class="step"><div class="n" style="color:#D96C47">1</div><p>The host opens a game on the TV or laptop.</p></div>
+      <div class="step"><div class="n" style="color:#2F7E79">2</div><p>Everyone joins on their phone with a 4-letter code.</p></div>
+      <div class="step"><div class="n" style="color:#7A8450">3</div><p>Play. Sign in and your scores stick around.</p></div>
+    </div>
+
+    <div class="secttl">The games</div>
+    <div id="landingCards"></div>
+
+    <div class="hostband">
+      <div class="big">Own the room</div>
+      <p>Hosting is the Game Package — $30, one time. Yours forever.</p>
+      <button type="button" disabled>Coming soon</button>
+    </div>
+
+    <div class="secttl" id="signinAnchor">Sign in</div>
+    <div class="authbox">
+      <button id="googleBtn" class="primary" type="button">Continue with Google</button>
+      <div class="or">or</div>
+      <form id="emailForm">
+        <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button id="emailSubmit" class="primary" type="submit">Sign in</button>
+      </form>
+      <button id="modeToggle" class="link" type="button">Create account</button>
+      <p id="authError" class="error"></p>
+      <button id="guestBtn" class="link" type="button">Play as guest</button>
+    </div>
   </section>
 
   <section id="view-claim" class="view hidden">
@@ -170,10 +220,10 @@ var FIREBASE_CONFIG = {
     };
 
 var GAMES = [
-  { slug: "archery", name: "Ryan's Range of Recklessness", file: "archery.html", meta: "3 min rounds" },
-  { slug: "paint-garden", name: "Paint Garden", file: "paint-garden.html", meta: "Up to 10 · 10 min" },
-  { slug: "basketball-free-throw-shooter", name: "Basketball Free-Throw", file: "freethrow.html", meta: "Up to 8 · 90 sec" },
-  { slug: "climbordie", name: "Climb or Die!", file: "climbordie.html", meta: "Up to 8 · Last one up" }
+  { slug: "archery", name: "Ryan's Range of Recklessness", file: "archery.html", meta: "3 min rounds", color: "#D96C47", hook: "Point your phone, loose your arrows. First to 100." },
+  { slug: "paint-garden", name: "Paint Garden", file: "paint-garden.html", meta: "Up to 10 · 10 min", color: "#2F7E79", hook: "Spray paint, grow flowers, turn everyone your color." },
+  { slug: "basketball-free-throw-shooter", name: "Basketball Free-Throw", file: "freethrow.html", meta: "Up to 8 · 90 sec", color: "#D9A441", hook: "Flick to shoot. Most buckets in 90 seconds wins." },
+  { slug: "climbordie", name: "Climb or Die!", file: "climbordie.html", meta: "Up to 8 · Last one up", color: "#7A8450", hook: "Climb the endless tower. Last one up wins." }
 ];
 
 firebase.initializeApp(FIREBASE_CONFIG);
@@ -308,6 +358,27 @@ function goGuest(){
 $("guestBtn").addEventListener("click", goGuest);
 $("claimGuest").addEventListener("click", goGuest);
 
+/* ---------- landing ---------- */
+$("heroGuest").addEventListener("click", goGuest);
+$("heroSignin").addEventListener("click", function(){
+  $("signinAnchor").scrollIntoView({ behavior: "smooth" });
+});
+(function renderLanding(){
+  var html = "";
+  GAMES.forEach(function(g){
+    html += '<div class="card"><div class="gname"><span class="dot" style="background:' + g.color + '"></span>' + esc(g.name) + '</div>' +
+      '<div class="gmeta">' + esc(g.hook) + '</div><div class="row">' +
+      '<a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a>' +
+      '<span class="small">' + esc(g.meta) + '</span></div></div>';
+  });
+  $("landingCards").innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll("[data-play]"), function(a){
+    a.addEventListener("click", function(){
+      sessionStorage.setItem("pp_guest", "1");
+    });
+  });
+})();
+
 $("signoutBtn").addEventListener("click", function(){
   if (state.user){
     auth.signOut();
@@ -356,7 +427,7 @@ function renderLauncher(){
   var owns = !!(state.profile && state.profile.hostPackage === true);
   var html = "";
   GAMES.forEach(function(g){
-    html += '<div class="card"><div class="gname">' + esc(g.name) + '</div>' +
+    html += '<div class="card"><div class="gname"><span class="dot" style="background:' + g.color + '"></span>' + esc(g.name) + '</div>' +
       '<div class="gmeta">' + esc(g.meta) + '</div><div class="row">';
     if (state.user && owns){
       html += '<a class="btn host-go" href="' + g.file + '">Host</a>';

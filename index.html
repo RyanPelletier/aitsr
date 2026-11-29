@@ -59,10 +59,28 @@
   .glogo svg{width:28px;height:28px}
   .glogo-sm{width:30px;height:30px;border-radius:9px}
   .glogo-sm svg{width:18px;height:18px}
-  .infobtn{margin-left:auto;flex:none;width:30px;height:30px;border-radius:50%;padding:0;font-size:14px;font-style:italic;font-family:Georgia,serif;background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.55);color:var(--fg)}
-  @media (prefers-color-scheme: dark){ .infobtn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)} }
-  .gdetails{margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.45}
-  .gdetails .gmeta2{margin-top:4px;font-size:13px}
+  #landingCards,#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+  .flip{perspective:1400px}
+  .flip-inner{display:grid;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.25,.8,.3,1.15)}
+  .flip.flipped .flip-inner{transform:rotateY(180deg)}
+  .face{position:relative;grid-area:1/1;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:20px;border:1px solid rgba(255,255,255,.65);background:linear-gradient(135deg,rgba(255,255,255,.58),rgba(255,255,255,.22));box-shadow:0 10px 30px rgba(35,33,30,.10),inset 0 1px 0 rgba(255,255,255,.65);padding:12px}
+  .face.back{transform:rotateY(180deg);display:flex;flex-direction:column;padding:18px}
+  @media (prefers-color-scheme: dark){
+    .face{border-color:rgba(255,255,255,.14);background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.03));box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+  }
+  .tile{position:relative;border-radius:14px;aspect-ratio:4/3.1;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -18px 30px rgba(0,0,0,.12)}
+  .tile .sheen{position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.34),rgba(255,255,255,0) 55%);pointer-events:none}
+  .tile .glyph{width:46%;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.22))}
+  .tile .glyph svg{width:100%;height:auto;display:block}
+  .tile .tname{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 11px;background:linear-gradient(transparent,rgba(20,16,10,.55));color:#FFFDF8;font-weight:700;font-size:19px;line-height:1.2}
+  .infobtn{position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;border-radius:50%;padding:0;font-size:14px;font-style:italic;font-family:Georgia,serif;background:rgba(255,253,248,.88);border:1px solid rgba(255,255,255,.7);color:#23211E;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+  .face.back .infobtn{font-style:normal;font-family:inherit;background:rgba(255,255,255,.35);border-color:rgba(255,255,255,.55);color:var(--fg);box-shadow:none}
+  @media (prefers-color-scheme: dark){ .face.back .infobtn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)} }
+  .prow{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .prow .btn{padding:11px 26px;border-radius:999px;font-weight:600}
+  .bhook{font-size:17px;line-height:1.5;margin:6px 0 8px}
+  .bmeta{color:var(--muted);font-size:13px}
+  .face.back .prow{margin-top:auto;padding-top:14px}
   .card .gmeta{color:var(--muted);font-size:13px;margin:2px 0 12px}
   .card .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card .row a{text-decoration:none}
@@ -408,10 +426,15 @@ $("signinOverlay").addEventListener("click", function(e){
 (function renderLanding(){
   var html = "";
   GAMES.forEach(function(g){
-    html += '<div class="card"><div class="ghead">' + gameLogo(g) + '<div class="gname">' + esc(g.name) + '</div>' +
-      '<button type="button" class="infobtn" data-info="ld-' + g.slug + '" aria-label="About this game">i</button></div>' +
-      '<div class="gdetails hidden" id="ld-' + g.slug + '">' + esc(g.hook) + '<div class="gmeta2">' + esc(g.meta) + '</div></div>' +
-      '<div class="row"><a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a></div></div>';
+    html += '<div class="flip" id="fc-ld-' + g.slug + '"><div class="flip-inner">' +
+      '<div class="face front"><div class="tile" style="background:' + g.color + '"><span class="sheen"></span><span class="glyph">' + (LOGO_SVGS[g.slug] || '') + '</span>' +
+      '<div class="tname">' + esc(g.name) + '</div>' +
+      '<button type="button" class="infobtn" data-flip="fc-ld-' + g.slug + '" aria-label="About this game">i</button></div>' +
+      '<div class="prow"><a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a></div></div>' +
+      '<div class="face back"><button type="button" class="infobtn" data-flip="fc-ld-' + g.slug + '" aria-label="Back">×</button>' +
+      '<div class="bhook">' + esc(g.hook) + '</div><div class="bmeta">' + esc(g.meta) + '</div>' +
+      '<div class="prow"><a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a></div></div>' +
+      '</div></div>';
   });
   $("landingCards").innerHTML = html;
   Array.prototype.forEach.call(document.querySelectorAll("[data-play]"), function(a){
@@ -469,22 +492,29 @@ function renderLauncher(){
   var owns = !!(state.profile && state.profile.hostPackage === true);
   var html = "";
   GAMES.forEach(function(g){
-    html += '<div class="card"><div class="ghead">' + gameLogo(g) + '<div class="gname">' + esc(g.name) + '</div>' +
-      '<button type="button" class="infobtn" data-info="lc-' + g.slug + '" aria-label="About this game">i</button></div>' +
-      '<div class="gdetails hidden" id="lc-' + g.slug + '">' + esc(g.hook) + '<div class="gmeta2">' + esc(g.meta) + '</div></div><div class="row">';
+    var btns = '';
     if (state.user && owns){
-      html += '<a class="btn host-go" href="' + g.file + '">Host</a>';
+      btns += '<a class="btn host-go" href="' + g.file + '">Host</a>';
     } else if (state.user){
-      html += '<span class="btn locked">Host · Locked</span>';
+      btns += '<span class="btn locked">Host · Locked</span>';
     } else {
-      html += '<button class="btn" data-host="' + g.slug + '">Host</button>';
+      btns += '<button class="btn" data-host="' + g.slug + '">Host</button>';
     }
-    html += '<a class="btn" href="' + g.file + '">Join</a></div>';
+    btns += '<a class="btn" href="' + g.file + '">Join</a>';
+    var pkg = '';
     if (state.user && !owns){
-      html += '<div class="pkg"><span class="price">$30 — Game Package</span>' +
+      pkg = '<div class="pkg"><span class="price">$30 — Game Package</span>' +
         '<button type="button" disabled>Get the package — coming soon</button></div>';
     }
-    html += '</div>';
+    html += '<div class="flip" id="fc-lc-' + g.slug + '"><div class="flip-inner">' +
+      '<div class="face front"><div class="tile" style="background:' + g.color + '"><span class="sheen"></span><span class="glyph">' + (LOGO_SVGS[g.slug] || '') + '</span>' +
+      '<div class="tname">' + esc(g.name) + '</div>' +
+      '<button type="button" class="infobtn" data-flip="fc-lc-' + g.slug + '" aria-label="About this game">i</button></div>' +
+      '<div class="prow">' + btns + '</div></div>' +
+      '<div class="face back"><button type="button" class="infobtn" data-flip="fc-lc-' + g.slug + '" aria-label="Back">×</button>' +
+      '<div class="bhook">' + esc(g.hook) + '</div><div class="bmeta">' + esc(g.meta) + '</div>' + pkg +
+      '<div class="prow">' + btns + '</div></div>' +
+      '</div></div>';
   });
   $("cards").innerHTML = html;
   Array.prototype.forEach.call(document.querySelectorAll("[data-host]"), function(b){
@@ -627,12 +657,12 @@ function loadBoard(slug){
     });
 }
 
-/* ---------- info toggles ---------- */
+/* ---------- card flips ---------- */
 document.addEventListener("click", function(e){
-  var b = e.target && e.target.closest ? e.target.closest("[data-info]") : null;
+  var b = e.target && e.target.closest ? e.target.closest("[data-flip]") : null;
   if (!b) return;
-  var el = document.getElementById(b.getAttribute("data-info"));
-  if (el) el.classList.toggle("hidden");
+  var el = document.getElementById(b.getAttribute("data-flip"));
+  if (el) el.classList.toggle("flipped");
 });
 
 /* ---------- help ---------- */

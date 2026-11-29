@@ -68,7 +68,9 @@
   #ownLine{margin-top:10px;font-size:14px}
 
   #helpBtn{position:fixed;right:14px;bottom:14px;width:40px;height:40px;border-radius:50%;padding:0;font-weight:700}
-  #helpOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+  #helpOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:40}
+  #signinOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:40}
+  #signinOverlay .box{background:var(--card);color:var(--fg);border-radius:10px;max-width:420px;width:100%;padding:18px}
   #helpOverlay .box{background:var(--card);color:var(--fg);border-radius:10px;max-width:420px;width:100%;padding:18px}
   #helpOverlay p{margin:8px 0;font-size:14px}
 
@@ -140,19 +142,6 @@
       <button type="button" disabled>Coming soon</button>
     </div>
 
-    <div class="secttl" id="signinAnchor">Sign in</div>
-    <div class="authbox">
-      <button id="googleBtn" class="primary" type="button">Continue with Google</button>
-      <div class="or">or</div>
-      <form id="emailForm">
-        <input id="email" type="email" placeholder="Email" autocomplete="email" required>
-        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
-        <button id="emailSubmit" class="primary" type="submit">Sign in</button>
-      </form>
-      <button id="modeToggle" class="link" type="button">Create account</button>
-      <p id="authError" class="error"></p>
-      <button id="guestBtn" class="link" type="button">Play as guest</button>
-    </div>
   </section>
 
   <section id="view-claim" class="view hidden">
@@ -192,6 +181,22 @@
     <div id="ownLine"></div>
   </section>
 </main>
+
+<div id="signinOverlay" class="hidden">
+  <div class="box">
+    <button id="googleBtn" class="primary" type="button">Continue with Google</button>
+    <div class="or">or</div>
+    <form id="emailForm">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button id="emailSubmit" class="primary" type="submit">Sign in</button>
+    </form>
+    <button id="modeToggle" class="link" type="button">Create account</button>
+    <p id="authError" class="error"></p>
+    <button id="guestBtn" class="link" type="button">Play as guest</button>
+    <button id="signinClose" class="link" type="button">Close</button>
+  </div>
+</div>
 
 <button id="helpBtn" type="button" title="Help">?</button>
 <div id="helpOverlay" class="hidden">
@@ -298,6 +303,7 @@ auth.onAuthStateChanged(function(user){
   state.user = user;
   state.authReady = true;
   if (user){
+    closeSignin();
     state.guest = false;
     sessionStorage.removeItem("pp_guest");
     state.profileLoaded = false;
@@ -351,6 +357,7 @@ $("emailForm").addEventListener("submit", function(ev){
 });
 
 function goGuest(){
+  closeSignin();
   state.guest = true;
   sessionStorage.setItem("pp_guest", "1");
   route();
@@ -360,8 +367,12 @@ $("claimGuest").addEventListener("click", goGuest);
 
 /* ---------- landing ---------- */
 $("heroGuest").addEventListener("click", goGuest);
-$("heroSignin").addEventListener("click", function(){
-  $("signinAnchor").scrollIntoView({ behavior: "smooth" });
+function openSignin(){ $("signinOverlay").classList.remove("hidden"); }
+function closeSignin(){ $("signinOverlay").classList.add("hidden"); }
+$("heroSignin").addEventListener("click", openSignin);
+$("signinClose").addEventListener("click", closeSignin);
+$("signinOverlay").addEventListener("click", function(e){
+  if (e.target === $("signinOverlay")) closeSignin();
 });
 (function renderLanding(){
   var html = "";
@@ -448,6 +459,7 @@ function renderLauncher(){
     b.addEventListener("click", function(){
       $("signinNudge").classList.remove("hidden");
       show("signin");
+      openSignin();
     });
   });
 }
@@ -459,6 +471,7 @@ $("navDashboard").addEventListener("click", function(){
   if (!state.user){
     $("signinNudge").classList.remove("hidden");
     show("signin");
+    openSignin();
     return;
   }
   show("dashboard");

@@ -114,7 +114,8 @@
   .hero{text-align:center;padding:30px 0 4px}
   #bgmark{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100%,720px);padding:0 16px;z-index:0;pointer-events:none}
   #bgmark img{width:100%;height:auto;display:block}
-  #bgveil{position:fixed;inset:0;background:var(--bg);opacity:0;z-index:0;pointer-events:none}
+  #bgveil{position:fixed;inset:0;background:var(--bg);opacity:0;z-index:1;pointer-events:none}
+  #view-signin>*:not(#bgmark):not(#bgveil){position:relative;z-index:2}
   .herospacer{height:100vh;height:100svh}
   .wordmark{font-size:33px;font-weight:800;letter-spacing:.13em;line-height:1.15;margin:18px 0 10px;text-transform:uppercase}
   .tagline{color:var(--muted);font-size:16px;margin:0 0 22px}

@@ -18,6 +18,12 @@
   }
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:
+      radial-gradient(420px 300px at 12% 8%, rgba(217,108,71,.16), transparent 70%),
+      radial-gradient(460px 320px at 88% 22%, rgba(47,126,121,.15), transparent 70%),
+      radial-gradient(420px 340px at 78% 88%, rgba(217,164,65,.15), transparent 70%),
+      radial-gradient(380px 300px at 18% 92%, rgba(122,132,80,.14), transparent 70%)}
   .hidden{display:none !important}
   main{max-width:720px;margin:0 auto;padding:16px}
   h1{font-size:28px;margin:24px 0 16px}
@@ -42,8 +48,21 @@
   #topbar nav button{padding:7px 10px}
   #who{color:var(--muted);font-size:14px}
 
-  .card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px;margin:0 0 12px}
+  .card{border:1px solid rgba(255,255,255,.65);border-radius:16px;background:linear-gradient(135deg,rgba(255,255,255,.58),rgba(255,255,255,.22));-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);box-shadow:0 8px 28px rgba(35,33,30,.09),inset 0 1px 0 rgba(255,255,255,.65);padding:14px;margin:0 0 12px}
+  @media (prefers-color-scheme: dark){
+    .card{border-color:rgba(255,255,255,.14);background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.03));box-shadow:0 8px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+  }
   .card .gname{font-size:18px;font-weight:600}
+  .ghead{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+  .ghead .gname{margin:0}
+  .glogo{flex:none;width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 12px rgba(35,33,30,.18)}
+  .glogo svg{width:28px;height:28px}
+  .glogo-sm{width:30px;height:30px;border-radius:9px}
+  .glogo-sm svg{width:18px;height:18px}
+  .infobtn{margin-left:auto;flex:none;width:30px;height:30px;border-radius:50%;padding:0;font-size:14px;font-style:italic;font-family:Georgia,serif;background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.55);color:var(--fg)}
+  @media (prefers-color-scheme: dark){ .infobtn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)} }
+  .gdetails{margin:0 0 12px;color:var(--muted);font-size:14px;line-height:1.45}
+  .gdetails .gmeta2{margin-top:4px;font-size:13px}
   .card .gmeta{color:var(--muted);font-size:13px;margin:2px 0 12px}
   .card .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card .row a{text-decoration:none}
@@ -83,7 +102,10 @@
   .cta-row button{padding:12px 24px}
   .secttl{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:28px 0 10px}
   .steps{display:flex;gap:10px;flex-wrap:wrap}
-  .step{flex:1;min-width:150px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px}
+  .step{flex:1;min-width:150px;border:1px solid rgba(255,255,255,.65);border-radius:16px;background:linear-gradient(135deg,rgba(255,255,255,.58),rgba(255,255,255,.22));-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);box-shadow:0 8px 28px rgba(35,33,30,.09),inset 0 1px 0 rgba(255,255,255,.65);padding:12px}
+  @media (prefers-color-scheme: dark){
+    .step{border-color:rgba(255,255,255,.14);background:linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.03));box-shadow:0 8px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+  }
   .step .n{font-size:22px;font-weight:800}
   .step p{margin:6px 0 0;font-size:14px}
   .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
@@ -118,7 +140,6 @@
     <div class="hero">
       <img class="mark" src="logo.svg" alt="All in the Same Room logo">
       <div class="wordmark">All in the<br>Same Room</div>
-      <p class="tagline">Party games on the big screen. Everyone plays on their phone.</p>
       <div class="cta-row">
         <button id="heroGuest" class="primary" type="button">Play as guest</button>
         <button id="heroSignin" type="button">Sign in</button>
@@ -138,7 +159,7 @@
 
     <div class="hostband">
       <div class="big">Own the room</div>
-      <p>Hosting is the Game Package — $30, one time. Yours forever.</p>
+      <p>$30 · one time</p>
       <button type="button" disabled>Coming soon</button>
     </div>
 
@@ -223,6 +244,16 @@ var FIREBASE_CONFIG = {
       appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
       measurementId: "G-6NGD6YSB52"
     };
+
+var LOGO_SVGS = {
+  "archery": '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFDF8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="0.6" fill="#FFFDF8"/></svg>',
+  "paint-garden": '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFDF8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="6.6" r="3"/><circle cx="17.1" cy="10.3" r="3"/><circle cx="15.2" cy="15.9" r="3"/><circle cx="8.8" cy="15.9" r="3"/><circle cx="6.9" cy="10.3" r="3"/><circle cx="12" cy="11.2" r="1.6" fill="#FFFDF8" stroke="none"/></svg>',
+  "basketball-free-throw-shooter": '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFDF8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3v18"/><path d="M5.6 5.4c2.8 2.6 2.8 10.6 0 13.2"/><path d="M18.4 5.4c-2.8 2.6-2.8 10.6 0 13.2"/></svg>',
+  "climbordie": '<svg viewBox="0 0 24 24" fill="none" stroke="#FFFDF8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20 L9.5 8.5 L13 14 L15.5 10.5 L21 20"/><path d="M9.5 8.5 V4"/><path d="M9.5 4 l3.6 1.2 L9.5 6.4" fill="#FFFDF8" stroke="none"/></svg>'
+};
+function gameLogo(g, small){
+  return '<span class="glogo' + (small ? ' glogo-sm' : '') + '" style="background:' + g.color + '">' + (LOGO_SVGS[g.slug] || '') + '</span>';
+}
 
 var GAMES = [
   { slug: "archery", name: "Ryan's Range of Recklessness", file: "archery.html", meta: "3 min rounds", color: "#D96C47", hook: "Point your phone, loose your arrows. First to 100." },
@@ -377,10 +408,10 @@ $("signinOverlay").addEventListener("click", function(e){
 (function renderLanding(){
   var html = "";
   GAMES.forEach(function(g){
-    html += '<div class="card"><div class="gname"><span class="dot" style="background:' + g.color + '"></span>' + esc(g.name) + '</div>' +
-      '<div class="gmeta">' + esc(g.hook) + '</div><div class="row">' +
-      '<a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a>' +
-      '<span class="small">' + esc(g.meta) + '</span></div></div>';
+    html += '<div class="card"><div class="ghead">' + gameLogo(g) + '<div class="gname">' + esc(g.name) + '</div>' +
+      '<button type="button" class="infobtn" data-info="ld-' + g.slug + '" aria-label="About this game">i</button></div>' +
+      '<div class="gdetails hidden" id="ld-' + g.slug + '">' + esc(g.hook) + '<div class="gmeta2">' + esc(g.meta) + '</div></div>' +
+      '<div class="row"><a class="btn" href="' + g.file + '" data-play="' + g.slug + '">Play</a></div></div>';
   });
   $("landingCards").innerHTML = html;
   Array.prototype.forEach.call(document.querySelectorAll("[data-play]"), function(a){
@@ -438,8 +469,9 @@ function renderLauncher(){
   var owns = !!(state.profile && state.profile.hostPackage === true);
   var html = "";
   GAMES.forEach(function(g){
-    html += '<div class="card"><div class="gname"><span class="dot" style="background:' + g.color + '"></span>' + esc(g.name) + '</div>' +
-      '<div class="gmeta">' + esc(g.meta) + '</div><div class="row">';
+    html += '<div class="card"><div class="ghead">' + gameLogo(g) + '<div class="gname">' + esc(g.name) + '</div>' +
+      '<button type="button" class="infobtn" data-info="lc-' + g.slug + '" aria-label="About this game">i</button></div>' +
+      '<div class="gdetails hidden" id="lc-' + g.slug + '">' + esc(g.hook) + '<div class="gmeta2">' + esc(g.meta) + '</div></div><div class="row">';
     if (state.user && owns){
       html += '<a class="btn host-go" href="' + g.file + '">Host</a>';
     } else if (state.user){
@@ -481,7 +513,7 @@ $("navDashboard").addEventListener("click", function(){
 /* ---------- dashboard ---------- */
 function statCard(g, d){
   if (!d || !d.plays) return "";
-  return '<div class="card"><div class="gname">' + esc(g.name) + '</div><div class="stats">' +
+  return '<div class="card"><div class="ghead">' + gameLogo(g, true) + '<div class="gname">' + esc(g.name) + '</div></div><div class="stats">' +
     '<div><div class="num">' + (d.plays || 0) + '</div><div class="lab">Plays</div></div>' +
     '<div><div class="num">' + (d.wins || 0) + '</div><div class="lab">Wins</div></div>' +
     '<div><div class="num">' + (d.bestScore || 0) + '</div><div class="lab">Best</div></div>' +
@@ -594,6 +626,14 @@ function loadBoard(slug){
       $("boardEmpty").classList.remove("hidden");
     });
 }
+
+/* ---------- info toggles ---------- */
+document.addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("[data-info]") : null;
+  if (!b) return;
+  var el = document.getElementById(b.getAttribute("data-info"));
+  if (el) el.classList.toggle("hidden");
+});
 
 /* ---------- help ---------- */
 $("helpBtn").addEventListener("click", function(){ $("helpOverlay").classList.remove("hidden"); });

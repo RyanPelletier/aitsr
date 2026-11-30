@@ -712,6 +712,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var ROW_GAP_MAX = Math.floor(JUMP_RISE * 0.72); /* ≈150: every row stays inside one jump */
     var ATTACK_RANGE = 112;
     var ATTACK_CD = 1.5;              /* shared by push and grab */
+    var GRACE_SECS = 3;               /* start grace: climbers move, tower holds */
     var GRAB_HOLD_S = 0.25;           /* hold this long to convert to a grab */
     var GRAB_MAX = 2.0;               /* max grab hold, seconds */
     var MASH_CUT = 0.22;              /* each victim JUMP mash cuts this much hold */
@@ -768,7 +769,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       this.phase = "lobby";           /* lobby | playing | ended */
       this.players = {}; this.order = [];
       this.now = 0; this.elapsed = 0;
-      this.camY = 0; this.scroll = 0;
+      this.camY = 0; this.scroll = 0; this.grace = 0;
       this.platforms = []; this.genY = 0;
       this.popups = [];
       this.elimOrder = [];            /* player ids, in elimination order */
@@ -811,7 +812,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     };
     Game.prototype.resetMatch = function(){
       var self = this;
-      this.now = 0; this.elapsed = 0; this.camY = -160; this.scroll = 0;
+      this.now = 0; this.elapsed = 0; this.camY = -160; this.scroll = 0; this.grace = GRACE_SECS;
       this.popups = [];
       this.elimOrder = []; this.winnerId = null; this.matchNonce = null; this.events = [];
       this.platforms = [{ x:-20, y:0, w:WORLD_W + 40, hazard:null, base:true }];
@@ -1016,9 +1017,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     Game.prototype.update = function(dt){
       if(this.phase !== "playing") return;
       var now = this.now += dt;
-      this.elapsed += dt;
-      this.scroll = this.scrollSpeed();
-      this.camY += this.scroll * dt;
+      /* start grace: for the first GRACE_SECS of every match the climbers
+         move freely, but the tower holds still and the scroll speed ramp
+         has not started — nobody dies to the scroll while they are still
+         finding their feet. */
+      if(this.grace > 0){
+        this.grace = Math.max(0, this.grace - dt);
+        this.scroll = 0;
+      } else {
+        this.elapsed += dt;
+        this.scroll = this.scrollSpeed();
+        this.camY += this.scroll * dt;
+      }
       this.genPlatforms(this.camY + VIEW_H + 340);
       var floor = this.camY - 260;
       this.platforms = this.platforms.filter(function(pl){ return pl.y > floor; });
@@ -1870,6 +1880,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if(game.phase === "playing"){
         ctx.globalAlpha = 0.7;
         ctx.fillStyle = danger; ctx.fillRect(FIELD_X, AH - 2, WORLD_W, 2);
+        ctx.globalAlpha = 1;
+      }
+      /* start grace countdown: one big number while the tower holds —
+         state only, same register as the idle countdown */
+      if(game.phase === "playing" && game.grace > 0){
+        ctx.font = "700 120px system-ui, sans-serif"; ctx.textAlign = "center";
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = ink;
+        ctx.fillText(String(Math.ceil(game.grace)), FIELD_X + WORLD_W / 2, AH / 2 + 42);
         ctx.globalAlpha = 1;
       }
       ctx.textAlign = "left";

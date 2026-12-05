@@ -250,7 +250,7 @@
   <div class="box">
     <p><strong>Play</strong> — Join is free. Enter the host's code in the game.</p>
     <p><strong>Scores</strong> — Sign in and finish a match to save scores and play time.</p>
-    <p><strong>Host</strong> — Hosting needs the Game Package: $30, one time.</p>
+    <p><strong>Host</strong> — Hosting needs The Same Room: $30 · Buy Once, Own Forever.</p>
     <p><strong>Nemesis</strong> — Lose 4+ games to the same player and they show up on your dashboard.</p>
     <button id="helpClose" class="primary" type="button">Close</button>
   </div>
@@ -545,7 +545,7 @@ function renderLauncher(){
     btns += '<a class="btn" href="' + g.file + '">Join</a>';
     var pkg = '';
     if (state.user && !owns){
-      pkg = '<div class="pkg"><span class="price">$30 — Game Package</span>' +
+      pkg = '<div class="pkg"><span class="price">$30 — The Same Room</span>' +
         '<button type="button" disabled>Get the package — coming soon</button></div>';
     }
     html += '<div class="flip" id="fc-lc-' + g.slug + '"><div class="flip-inner">' +
@@ -632,9 +632,9 @@ function loadDashboard(){
     });
 
   if (p.hostPackage === true){
-    $("pkgLine").innerHTML = '<p>Game Package: Owned</p>';
+    $("pkgLine").innerHTML = '<p>The Same Room: Owned</p>';
   } else {
-    $("pkgLine").innerHTML = '<p>Game Package: Not owned — $30</p>' +
+    $("pkgLine").innerHTML = '<p>The Same Room: Not owned — $30</p>' +
       '<button type="button" disabled>Get the package — coming soon</button>';
   }
 }

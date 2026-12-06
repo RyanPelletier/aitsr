@@ -425,7 +425,7 @@ if (joinCode) {
       $('ctlScore').textContent = d.score;
       $('ctlDot').innerHTML = '<span class="on">● LINKED</span>';
       if (d.over) msg.textContent = 'Run over — host is restarting';
-      else if (d.interior) msg.textContent = 'In the ship — USE: deposit samples · JUMP: back to work';
+      else if (d.interior) msg.textContent = 'In the ship — tilt to walk · USE: interact · JUMP: exit';
       else if (d.canSample) msg.textContent = 'Sample in range — hold USE';
       else if (d.o2 < 25) msg.textContent = 'OXYGEN LOW';
       else if (tiltOn) msg.textContent = 'Tilt to steer';
@@ -850,7 +850,7 @@ else {
     screenTex = new THREE.CanvasTexture(sc);
     const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 3.0),
       new THREE.MeshBasicMaterial({map:screenTex}));
-    add(screenMesh, 0, 2.35, -4.93);
+    add(screenMesh, 0, 2.35, -4.88);
     const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(7.9, 3.3, 0.08),
       new THREE.MeshStandardMaterial({color:0x11141d, roughness:.5}));
     add(screenFrame, 0, 2.35, -4.97);
@@ -994,6 +994,7 @@ else {
     aimPitch:0.45, jumpCharge:-1, drill:0, canSample:false,
     grapple:null, driftT:8, lastHurt:-9, time:0, biome:null,
     wagesRun:0, buffCoffee:0, buffBagel:0, shipLock:0, shipEnterT:0, cotWarn:false, fading:false,
+    roomYaw:0, stationHint:'', shipMsgLock:0,
   };
   let wallet = 0;   // session wallet: wages land here, coffee and bagels leave here
   const wf = ()=> 1/(1 + 0.07*S.carried);   // weight factor: samples make everything labored
@@ -1169,7 +1170,7 @@ else {
     }
   }
   /* ---------- ship interior life ---------- */
-  function shipSay(t){ $('shipMsg').textContent = t; }
+  function shipSay(t){ $('shipMsg').textContent = t; S.shipMsgLock = S.time + 2.5; }
   function fadeTo(fn){
     if (S.fading) return; S.fading = true;
     $('fade').style.opacity = 1;
@@ -1182,8 +1183,9 @@ else {
       S.damage = 0; S.charge = 100; S.o2 = 100;          // the ship makes you whole
       S.shipEnterT = S.time; S.cotWarn = false;
       interior.visible = true;
-      astro.position.set(1.7, -599.0, -0.6);
-      astro.rotation.set(0, 0.5, 0);
+      astro.position.set(1.7, -599.0, 1.6);
+      astro.rotation.set(0, 0, 0);
+      S.roomYaw = 0; S.stationHint = '';
       shipArrow.visible = false; aimArrow.visible = false; thrustGlow.visible = false;
       $('shipPanel').classList.remove('hidden');
       shipSay(S.carried > 0
@@ -1194,6 +1196,8 @@ else {
   }
   function exitShip(){
     fadeTo(()=>{
+      astro.userData.armL.rotation.x = 0; astro.userData.armR.rotation.x = 0;
+      astro.userData.legL.rotation.x = 0; astro.userData.legR.rotation.x = 0;
       interior.visible = false;
       $('shipPanel').classList.add('hidden');
       $('workToast').style.opacity = 0;
@@ -1245,6 +1249,15 @@ else {
     interior.visible = false;
     gameOver('shift');
   }
+  function counterInteract(){ if (S.buffCoffee <= 0) buyCoffee(); else buyBagel(); }
+  const STATIONS = [
+    {id:'deposit', x:-3.4, z:-4.3, r:2.1, label:'USE · Deposit samples', act:depositSamples},
+    {id:'counter', x:5.2, z:-4.2, r:2.1, label:'USE · Break room counter', act:counterInteract},
+    {id:'toilet', x:7.0, z:-3.9, r:1.9, label:'USE · Toilet', act:useToilet},
+    {id:'cot', x:-7.3, z:-1.0, r:2.1, label:'USE · Cot — end shift', act:endShift},
+    {id:'door', x:-2.5, z:4.6, r:2.0, label:'USE · Airlock — back to work', act:exitShip},
+  ];
+  const ROOM_COLLIDERS = [[-3.4,-4.3,1.0],[7.0,-3.9,0.8],[-7.3,-1.0,1.3],[5.6,-4.4,1.4]];
   $('coffeeBtn').addEventListener('click', buyCoffee);
   $('bagelBtn').addEventListener('click', buyBagel);
   $('toiletBtn').addEventListener('click', useToilet);
@@ -1370,11 +1383,46 @@ else {
     }
 
     if (S.mode === 'interior'){
-      /* --- inside the ship --- */
-      astro.position.y = -599.0 + Math.sin(S.time*1.4)*0.02;
-      astro.userData.armL.rotation.x = Math.sin(S.time*1.1)*0.06;
-      astro.userData.armR.rotation.x = -Math.sin(S.time*1.1)*0.06;
-      const alarm = (S.time - S.shipEnterT) > 45;   // loiter too long and NASA notices
+      /* --- inside the ship: walk the break room --- */
+      S.roomYaw -= inp.sx * 2.2 * dt;
+      const fwd = new THREE.Vector3(-Math.sin(S.roomYaw), 0, -Math.cos(S.roomYaw));
+      const moving = Math.abs(inp.sy) > 0.12;
+      if (moving){
+        astro.position.addScaledVector(fwd, inp.sy * 2.6 * dt);
+        astro.position.x = clamp(astro.position.x, -7.3, 7.3);
+        astro.position.z = clamp(astro.position.z, -4.3, 4.35);
+        for (const [ox, oz, orad] of ROOM_COLLIDERS){
+          const dx = astro.position.x - ox, dz = astro.position.z - oz;
+          const d2 = dx*dx + dz*dz;
+          if (d2 < orad*orad && d2 > 0.0001){
+            const d = Math.sqrt(d2);
+            astro.position.x = ox + dx/d*orad;
+            astro.position.z = oz + dz/d*orad;
+          }
+        }
+      }
+      astro.position.y = -599.0 + (moving ? Math.abs(Math.sin(S.time*7.5))*0.05 : Math.sin(S.time*1.4)*0.02);
+      astro.rotation.set(0, S.roomYaw, 0);
+      const swing = moving ? Math.sin(S.time*7.5)*0.45 : 0;
+      astro.userData.armL.rotation.x = swing;
+      astro.userData.armR.rotation.x = -swing;
+      astro.userData.legL.rotation.x = -swing*0.8;
+      astro.userData.legR.rotation.x = swing*0.8;
+      /* stations: walk up, press USE */
+      let near = null;
+      for (const st of STATIONS){
+        const dx = astro.position.x - st.x, dz = astro.position.z - st.z;
+        if (dx*dx + dz*dz < st.r*st.r){ near = st; break; }
+      }
+      const nearId = near ? near.id : '';
+      if (nearId !== S.stationHint){
+        S.stationHint = nearId;
+        if (near && S.time > S.shipMsgLock) shipSay(near.label);
+      }
+      if (useEdge){ if (near) near.act(); else depositSamples(); }
+      if (jumpEdge) exitShip();
+      /* loiter alarm */
+      const alarm = (S.time - S.shipEnterT) > 45;   // NASA notices
       $('workToast').style.opacity = alarm ? 1 : 0;
       if (lampLight){
         if (alarm){ lampLight.color.setHex(0xff2a2a); lampLight.intensity = 210 + Math.sin(S.time*10)*170; }
@@ -1382,8 +1430,6 @@ else {
       }
       screenTimer -= dt;
       if (screenTimer <= 0){ screenTimer = 1; drawScreen(); }
-      if (jumpEdge) exitShip();
-      else if (useEdge) depositSamples();
     }
     else if (S.started && S.mode !== 'over'){
       /* --- oxygen: +2%/s intact -> -2%/s wrecked, minus the load you're hauling --- */
@@ -1617,10 +1663,14 @@ else {
 
     /* --- camera --- */
     if (S.mode==='interior'){
-      const sway = Math.sin(S.time*0.13)*0.5;
-      camera.position.lerp(_v1.set(sway, -598.15, 3.7), 1 - Math.exp(-3*dt));
+      const fwdC = new THREE.Vector3(-Math.sin(S.roomYaw), 0, -Math.cos(S.roomYaw));
+      _v1.copy(astro.position).addScaledVector(fwdC, -4.1).add(new THREE.Vector3(0, 2.3, 0));
+      _v1.x = clamp(_v1.x, -7.5, 7.5);
+      _v1.z = clamp(_v1.z, -4.55, 4.55);
+      _v1.y = clamp(_v1.y, -598.6, -596.4);
+      camera.position.lerp(_v1, 1 - Math.exp(-6*dt));
       camera.up.set(0,1,0);
-      camera.lookAt(0.4 + inp.sx*1.6, -598.9 + inp.sy*0.6, -3);
+      camera.lookAt(astro.position.clone().addScaledVector(fwdC, 2.2).add(new THREE.Vector3(0, 0.7, 0)));
     }
     else if (S.mode==='landed' || S.mode==='docked' || !S.started){
       const nW = S.mode==='docked' ? new THREE.Vector3(0,1,0)

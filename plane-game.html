@@ -71,6 +71,11 @@
   #ctlDot{padding:0 14px 10px;text-align:center;font-size:13px;color:var(--muted);font-weight:700;letter-spacing:.08em;}
   #ctlDot .on{color:var(--good);}
   #tiltBtn{align-self:center;margin-bottom:12px;}
+  #rotateOverlay{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    background:linear-gradient(180deg,#0d2138,#12314f);color:var(--ink);font-size:19px;font-weight:800;letter-spacing:.04em;text-align:center;padding:24px;}
+  #rotateOverlay svg{width:92px;height:92px;}
+  #rotateOverlay .rotPhone{animation:rotHint 1.8s ease-in-out infinite;transform-origin:50% 50%;}
+  @keyframes rotHint{0%,25%{transform:rotate(0deg)}60%,100%{transform:rotate(90deg)}}
 </style>
 </head>
 <body>
@@ -125,6 +130,17 @@
   <div id="ctlMsg">Connecting…</div>
   <button class="btn primary" id="tiltBtn">TAP TO FLY</button>
   <div id="ctlDot">···</div>
+  <div id="rotateOverlay" class="hidden">
+    <svg viewBox="0 0 100 100" fill="none" stroke="#59c7f7" stroke-width="4" stroke-linecap="round">
+      <g class="rotPhone">
+        <rect x="34" y="18" width="32" height="56" rx="7" stroke="#d9f2ff"/>
+        <line x1="45" y1="66" x2="55" y2="66" stroke="#d9f2ff"/>
+      </g>
+      <path d="M82 30 A 38 38 0 0 1 88 58" stroke-dasharray="1 0"/>
+      <path d="M88 48 L89 60 L79 55" fill="none"/>
+    </svg>
+    <div>Rotate your phone</div>
+  </div>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -252,6 +268,19 @@ if (joinCode) {
   setInterval(function(){ push(false); }, 100);
   Bus.send({kind:'hello'});
 
+  /* --- landscape required: the console only works sideways --- */
+  var landscapeOK = false;
+  function checkOrient(){
+    var portrait = window.innerHeight > window.innerWidth;
+    var was = landscapeOK;
+    landscapeOK = !portrait;
+    $('rotateOverlay').classList.toggle('hidden', landscapeOK);
+    if (landscapeOK && !was) haveBase = false;   // recalibrate tilt after a rotate
+  }
+  window.addEventListener('resize', checkOrient);
+  window.addEventListener('orientationchange', function(){ setTimeout(checkOrient, 60); });
+  checkOrient();
+
   /* --- tilt (DeviceOrientation, one-tap iOS permission) --- */
   function onTilt(e){
     if (e.beta===null || e.gamma===null) return;
@@ -273,6 +302,7 @@ if (joinCode) {
     window.addEventListener('deviceorientation', onTilt);
   }
   $('tiltBtn').addEventListener('click', function(){
+    if (!landscapeOK) return;   // rotate overlay is up; landscape first
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
       DeviceOrientationEvent.requestPermission().then(function(r){
         if (r==='granted') startTilt(); else msg.textContent = 'Tilt denied';

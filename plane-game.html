@@ -34,6 +34,15 @@
     border-radius:6px;background:rgba(4,24,20,.55);}
   #connDot{position:absolute;top:16px;left:20px;font-size:14px;font-weight:700;color:var(--muted);letter-spacing:.06em;}
   #connDot .on{color:var(--good);}
+  /* per-side weapon readouts (host HUD) */
+  .weapPanel{position:absolute;bottom:196px;width:118px;background:rgba(8,20,36,.55);border:1px solid var(--line);
+    border-radius:10px;padding:7px 9px;display:flex;flex-direction:column;gap:4px;}
+  #weapL{left:22px;} #weapR{right:22px;}
+  .weapPanel .wname{font-size:11.5px;min-height:14px;}
+  .weapPanel .pips{font-size:11px;gap:10px;min-height:12px;}
+  /* lock indicator: empty placeholder until Phase 3 targets exist */
+  #lockBox{position:absolute;left:50%;top:50%;width:74px;height:74px;transform:translate(-50%,-50%);
+    border:1.5px dashed rgba(217,242,255,.30);border-radius:8px;}
   #helpBtn{position:fixed;right:18px;top:14px;z-index:12;width:42px;height:42px;border-radius:50%;
     font-size:21px;font-weight:800;padding:0;}
   #hubLink{position:fixed;left:18px;bottom:18px;z-index:11;color:#dff2ff;text-decoration:none;font-size:14px;
@@ -56,7 +65,39 @@
   #ctlShield{padding:10px 14px 4px;}
   #ctlShield .shieldWrap{width:100%;}
   #ctlMid{flex:1;display:flex;align-items:stretch;gap:10px;padding:10px 12px;}
-  .station{flex:1;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;}
+  .station{flex:1;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:6px 2px;overflow:hidden;}
+  /* weapon wheel: ring spins, center fire button, stops snap to top */
+  .wheelWrap{position:relative;width:min(158px,46vh);height:min(158px,46vh);flex:none;touch-action:none;}
+  .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--line);
+    background:radial-gradient(circle,rgba(10,28,48,.25) 58%,rgba(10,28,48,.75) 100%);}
+  .ring i{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:rgba(160,215,255,.5);}
+  .topMark{position:absolute;left:50%;top:-7px;transform:translateX(-50%);color:var(--accent);
+    font-size:13px;line-height:1;z-index:3;text-shadow:0 0 6px rgba(0,20,40,.8);}
+  .stop{position:absolute;left:50%;top:50%;z-index:2;padding:3px 6px;border-radius:8px;
+    border:1px solid var(--line);background:rgba(8,20,36,.85);color:var(--muted);
+    font-size:10.5px;font-weight:800;letter-spacing:.05em;white-space:nowrap;}
+  .stop.sel{color:#06121f;background:var(--accent);border-color:var(--accent);}
+  .station.snapping .ring,.station.snapping .stop{transition:transform .18s ease-out;}
+  .fireBtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
+    width:74px;height:74px;border-radius:50%;border:2px solid var(--accent);
+    background:radial-gradient(circle at 38% 32%,#2b5878,#12293f 72%);color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    font-family:inherit;touch-action:none;cursor:pointer;padding:0;}
+  .fireBtn .fName{font-size:11px;font-weight:900;letter-spacing:.06em;color:var(--accent);}
+  .fireBtn .fSub{font-size:9.5px;font-weight:700;letter-spacing:.14em;color:var(--muted);}
+  .fireBtn.down{transform:translate(-50%,-50%) scale(.93);border-color:#fff;}
+  .fireBtn.cooling{border-color:#f27059;}
+  .fireBtn.pulse{animation:empPulse .45s ease-out;}
+  @keyframes empPulse{0%{box-shadow:0 0 0 0 rgba(89,199,247,.55);}100%{box-shadow:0 0 0 20px rgba(89,199,247,0);}}
+  .readout{display:flex;flex-direction:column;align-items:center;gap:4px;width:92%;}
+  .wname{font-size:13px;font-weight:900;letter-spacing:.12em;color:var(--ink);min-height:16px;}
+  .heatBar{width:100%;height:8px;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:rgba(0,10,24,.5);}
+  .heatFill{height:100%;width:0%;background:linear-gradient(90deg,#ffb35c,#f27059);}
+  .heatBar.cooling .heatFill{background:repeating-linear-gradient(45deg,#f27059 0 6px,#b33a26 6px 12px);}
+  .pips{display:flex;gap:14px;font-size:12px;letter-spacing:2px;line-height:1;min-height:13px;}
+  .pips .pr{color:#ffd166;} .pips .pf{color:#7bf1ff;}
+  .pips .off{opacity:.22;}
   #thrWrap{width:118px;display:flex;flex-direction:column;align-items:center;gap:8px;}
   #thrTrack{position:relative;flex:1;width:64px;border:1.5px solid var(--line);border-radius:32px;
     background:rgba(0,10,24,.5);touch-action:none;}
@@ -93,6 +134,17 @@
       <div id="speedNum">0</div>
     </div>
     <canvas id="radar" width="150" height="150"></canvas>
+    <div id="lockBox"></div>
+    <div class="weapPanel" id="weapL">
+      <div class="wname" id="hwNameL">GATLING</div>
+      <div class="heatBar" id="hwHeatBarL"><div class="heatFill" id="hwHeatL"></div></div>
+      <div class="pips"><span class="pr" id="hwRockL"></span><span class="pf" id="hwFlareL"></span></div>
+    </div>
+    <div class="weapPanel" id="weapR">
+      <div class="wname" id="hwNameR">GATLING</div>
+      <div class="heatBar" id="hwHeatBarR"><div class="heatFill" id="hwHeatR"></div></div>
+      <div class="pips"><span class="pr" id="hwRockR"></span><span class="pf" id="hwFlareR"></span></div>
+    </div>
   </div>
   <button class="btn" id="helpBtn">?</button>
   <a id="hubLink" href="index.html">← AITSR</a>
@@ -110,7 +162,8 @@
     <div class="card">
       <h2>?</h2>
       <p><b>Phone:</b> scan the code, tap to allow tilt, tilt to steer. Drag the center handle up for speed, down to slow down.</p>
-      <p><b>Keyboard:</b> ↑ ↓ pitch &nbsp;·&nbsp; ← → roll &nbsp;·&nbsp; W / S throttle</p>
+      <p><b>Weapons (phone):</b> drag a wheel around its fire button to pick a weapon — the stop at the top is live. Hold FIRE for the gatling (watch the heat: max heat means a cooldown), tap FIRE for rockets and flares. EMP is on the wheel but not armed yet.</p>
+      <p><b>Keyboard:</b> ↑ ↓ pitch &nbsp;·&nbsp; ← → roll &nbsp;·&nbsp; W / S throttle &nbsp;·&nbsp; Space gatling &nbsp;·&nbsp; F flares &nbsp;·&nbsp; R rockets</p>
       <button class="btn primary" id="helpClose">OK</button>
     </div>
   </div>
@@ -231,7 +284,9 @@ var Bus = {
    PLANE GAME — host 3D flight + phone tilt controller in one file.
    Host (default): Three.js r128, above-the-clouds map, chase cam.
    Controller (?join=CODE or ?c=CODE): tilt + throttle console.
-   Phase 1: flight core only. No weapons, no enemies.
+   Phase 1: flight core. Phase 2: weapons (wheel stations on the
+   phone, host-simulated heat/ammo, tracers/rockets/flares). No
+   enemies yet — rockets fly straight until Phase 3 targets exist.
    ================================================================ */
 var $ = function(id){ return document.getElementById(id); };
 var clamp = function(v,a,b){ return Math.max(a, Math.min(b, v)); };
@@ -242,7 +297,7 @@ var joinCode = (params.get('join')||params.get('c')||'').toUpperCase();
 /* ==================== CONTROLLER ==================== */
 if (joinCode) {
   $('ctl').classList.remove('hidden');
-  var cState = { pitch:0, roll:0, throttle:0.35 };
+  var cState = { pitch:0, roll:0, throttle:0.35, fireL:false, fireR:false, selL:'gat', selR:'gat' };
   var lastSent = '', lastSendT = 0, tiltOn = false, haveBase = false, baseA = 0, baseB = 0;
   var msg = $('ctlMsg');
 
@@ -250,6 +305,8 @@ if (joinCode) {
     if (d.kind==='state'){
       $('ctlDot').innerHTML = '<span class="on">●</span> ' + joinCode;
       $('ctlShieldFill').style.width = clamp(d.shield||0,0,100) + '%';
+      if (d.wL) renderStation(stations.L, d.wL);
+      if (d.wR) renderStation(stations.R, d.wR);
       if (tiltOn) msg.textContent = '✈';
     }
   });
@@ -258,7 +315,10 @@ if (joinCode) {
     // Cost guard: quantize to 0.02 steps before comparing, so sensor
     // jitter while holding a steady tilt reads as "unchanged" and sends
     // nothing. Ceiling 10 Hz while actually moving; 2s heartbeat at rest.
-    var payload = {kind:'input', pitch:+cState.pitch.toFixed(2), roll:+cState.roll.toFixed(2), throttle:+cState.throttle.toFixed(2)};
+    // Fire/selection ride along: booleans and weapon keys only change the
+    // snapshot when they actually change, so gating is unaffected.
+    var payload = {kind:'input', pitch:+cState.pitch.toFixed(2), roll:+cState.roll.toFixed(2), throttle:+cState.throttle.toFixed(2),
+                   fireL:cState.fireL, fireR:cState.fireR, selL:cState.selL, selR:cState.selR};
     var snap = JSON.stringify(payload);
     if (!force && snap===lastSent && now-lastSendT<2000) return;
     if (!force && now-lastSendT<100) return;
@@ -267,6 +327,130 @@ if (joinCode) {
   }
   setInterval(function(){ push(false); }, 100);
   Bus.send({kind:'hello'});
+
+  /* --- weapon stations: wheel around a fire button, per side ---
+     Stops clockwise from top: GATLING, FLARE, ROCKETS, EMP.
+     Selection + gatling hold ride the input stream; rocket/flare taps
+     go as discrete events so a tap between input frames is never lost.
+     Heat/ammo truth lives on the host; readouts reconcile from state. */
+  var WEAPONS = [
+    { key:'gat',   label:'GAT', name:'GATLING' },
+    { key:'flare', label:'FLR', name:'FLARE' },
+    { key:'rock',  label:'RKT', name:'ROCKETS' },
+    { key:'emp',   label:'EMP', name:'EMP' }
+  ];
+  function pipsHTML(n, max){ var s=''; for (var i=0;i<max;i++) s += '<span class="'+(i<n?'':'off')+'">●</span>'; return s; }
+  function buildStation(el, side){
+    el.innerHTML =
+      '<div class="wheelWrap"><div class="ring"></div><div class="topMark">▼</div>' +
+      WEAPONS.map(function(w,i){ return '<div class="stop" data-i="'+i+'">'+w.label+'</div>'; }).join('') +
+      '<button class="fireBtn" type="button"><span class="fName">GATLING</span><span class="fSub">FIRE</span></button></div>' +
+      '<div class="readout"><div class="wname">GATLING</div>' +
+      '<div class="heatBar"><div class="heatFill"></div></div>' +
+      '<div class="pips"><span class="pr"></span><span class="pf"></span></div></div>';
+    var st = { side:side, idx:0, rot:0,
+      wrap: el.querySelector('.wheelWrap'), ring: el.querySelector('.ring'),
+      stops: Array.prototype.slice.call(el.querySelectorAll('.stop')),
+      fireBtn: el.querySelector('.fireBtn'), fName: el.querySelector('.fName'),
+      wname: el.querySelector('.wname'), heatBar: el.querySelector('.heatBar'),
+      heatFill: el.querySelector('.heatFill'),
+      pipsR: el.querySelector('.pips .pr'), pipsF: el.querySelector('.pips .pf'),
+      el: el };
+    var ring = st.ring;
+    for (var k=0;k<4;k++){
+      var dot = document.createElement('i');
+      var a = k*90 * Math.PI/180, R = st.wrap.clientWidth/2 - 9;
+      dot.style.transform = 'translate(' + Math.sin(a)*R + 'px,' + (-Math.cos(a)*R) + 'px)';
+      ring.appendChild(dot);
+    }
+    st.pipsR.innerHTML = pipsHTML(4,4); st.pipsF.innerHTML = pipsHTML(3,3);
+    paintWheel(st, false);
+    wireWheel(st); wireFire(st);
+    return st;
+  }
+  function paintWheel(st, snap){
+    var R = st.wrap.clientWidth/2 - 24;
+    st.el.classList.toggle('snapping', !!snap);
+    st.ring.style.transform = 'rotate(' + st.rot + 'deg)';
+    st.stops.forEach(function(chip, i){
+      var th = (i*90 + st.rot) * Math.PI/180;
+      var x = Math.sin(th)*R, y = -Math.cos(th)*R;
+      chip.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px)';
+      chip.classList.toggle('sel', i === st.idx);
+    });
+    var w = WEAPONS[st.idx];
+    st.fName.textContent = w.name; st.wname.textContent = w.name;
+  }
+  function setSel(st){
+    var key = WEAPONS[st.idx].key;
+    if (st.side==='L') cState.selL = key; else cState.selR = key;
+    setFire(st, false);
+    paintWheel(st, true);
+    push(true);
+  }
+  function wireWheel(st){
+    var dragging = false, lastAng = 0;
+    function angOf(e){
+      var r = st.wrap.getBoundingClientRect();
+      var dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2);
+      return Math.atan2(dx, -dy) * 180/Math.PI;   // degrees, clockwise from top
+    }
+    st.wrap.addEventListener('pointerdown', function(e){
+      if (e.target.closest('.fireBtn')) return;
+      dragging = true; lastAng = angOf(e);
+      st.el.classList.remove('snapping');
+      st.wrap.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    st.wrap.addEventListener('pointermove', function(e){
+      if (!dragging) return;
+      var a = angOf(e), d = a - lastAng;
+      while (d > 180) d -= 360; while (d < -180) d += 360;
+      lastAng = a; st.rot += d;
+      st.idx = ((Math.round(-st.rot/90) % 4) + 4) % 4;
+      paintWheel(st, false);
+    });
+    function endDrag(){
+      if (!dragging) return; dragging = false;
+      st.rot = Math.round(st.rot/90) * 90;
+      st.idx = ((Math.round(-st.rot/90) % 4) + 4) % 4;
+      setSel(st);
+    }
+    st.wrap.addEventListener('pointerup', endDrag);
+    st.wrap.addEventListener('pointercancel', endDrag);
+  }
+  function setFire(st, on){
+    if (st.side==='L') cState.fireL = on; else cState.fireR = on;
+    st.fireBtn.classList.toggle('down', on);
+  }
+  function wireFire(st){
+    var btn = st.fireBtn;
+    btn.addEventListener('pointerdown', function(e){
+      e.preventDefault(); e.stopPropagation();
+      btn.setPointerCapture(e.pointerId);
+      var key = WEAPONS[st.idx].key;
+      if (key==='gat'){ setFire(st, true); push(true); }
+      else if (key==='rock'){ btn.classList.add('down'); Bus.send({kind:'event', ev:'rocket', side:st.side}); }
+      else if (key==='flare'){ btn.classList.add('down'); Bus.send({kind:'event', ev:'flare', side:st.side}); }
+      else { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }  // EMP: standby only (Phase 4)
+    });
+    function release(){
+      if (WEAPONS[st.idx].key==='gat' && (st.side==='L' ? cState.fireL : cState.fireR)){ setFire(st, false); push(true); }
+      btn.classList.remove('down');
+    }
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  }
+  function renderStation(st, w){
+    // Host state is the truth for heat / cooldown / ammo.
+    st.heatFill.style.width = clamp(w.h||0, 0, 100) + '%';
+    st.heatBar.classList.toggle('cooling', !!w.c);
+    st.fireBtn.classList.toggle('cooling', !!w.c);
+    st.pipsR.innerHTML = pipsHTML(w.r||0, 4);
+    st.pipsF.innerHTML = pipsHTML(w.f||0, 3);
+  }
+  var stations = { L: buildStation($('stationL'), 'L'), R: buildStation($('stationR'), 'R') };
 
   /* --- landscape required: the console only works sideways --- */
   var landscapeOK = false;
@@ -433,6 +617,11 @@ else {
   /* ---------- per-player flight state (separable for later split-screen) ---------- */
   var MIN_SPEED = 14, MAX_SPEED = 85;
   var FLOOR_Y = 26, CEIL_Y = 420;
+  function makeSide(){
+    return { sel:'gat', firing:false,
+             heat:0, cooling:false, coolT:0, coolDur:0, coolFrom:0,
+             rockets:4, rockRefill:0, flares:3, flareRefill:0 };
+  }
   function makePlayer(){
     return {
       mesh: null,
@@ -441,17 +630,20 @@ else {
       pitch: 0, roll: 0,   // smoothed visual/flight pitch & roll, radians
       speed: 30, throttle: 0.35,
       shield: 100, hull: 100,
-      input: { pitch:0, roll:0, throttle:null }
+      input: { pitch:0, roll:0, throttle:null },
+      weap: { L: makeSide(), R: makeSide() }   // host owns all weapon state
     };
   }
   var P1 = makePlayer(); P1.mesh = planeMesh;
 
   /* ---------- input: phone controller + keyboard fallback ---------- */
-  var ctl = { pitch:0, roll:0, throttle:null, last:0 };
+  var ctl = { pitch:0, roll:0, throttle:null, last:0, fireL:false, fireR:false, selL:'gat', selR:'gat' };
   var keymap = {};
   window.addEventListener('keydown', function(e){
     keymap[e.code] = true;
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].indexOf(e.code)>=0) e.preventDefault();
+    if (!e.repeat && e.code==='KeyF'){ fireFlare('L'); fireFlare('R'); }
+    if (!e.repeat && e.code==='KeyR'){ fireRocket('L'); fireRocket('R'); }
   });
   window.addEventListener('keyup', function(e){ keymap[e.code] = false; });
   function keyboardInput(dt){
@@ -487,21 +679,254 @@ else {
       if (d.kind==='input'){
         ctl.pitch = d.pitch||0; ctl.roll = d.roll||0;
         if (typeof d.throttle === 'number') ctl.throttle = d.throttle;
+        ctl.fireL = !!d.fireL; ctl.fireR = !!d.fireR;
+        if (d.selL) ctl.selL = d.selL;
+        if (d.selR) ctl.selR = d.selR;
         ctl.last = performance.now();
       }
       if (!started) startRun();
     }
+    if (d.kind==='event'){
+      if (d.ev==='rocket') fireRocket(d.side);
+      else if (d.ev==='flare') fireFlare(d.side);
+    }
   });
+  function sideState(s){
+    return { s:s.sel, h:Math.round(s.heat), c:s.cooling?1:0, r:s.rockets, f:s.flares };
+  }
   var stateTimer = 0, lastStateJson = '';
   function pushState(dt){
     stateTimer -= dt; if (stateTimer > 0) return; stateTimer = 0.4;
-    var payload = {kind:'state', shield:Math.round(P1.shield), hull:Math.round(P1.hull), speed:Math.round(P1.speed)};
+    var payload = {kind:'state', shield:Math.round(P1.shield), hull:Math.round(P1.hull), speed:Math.round(P1.speed),
+                   wL: sideState(P1.weap.L), wR: sideState(P1.weap.R)};
     var j = JSON.stringify(payload);
     if (j !== lastStateJson){ lastStateJson = j; Bus.send(payload); }
   }
 
   $('helpBtn').addEventListener('click', function(){ $('helpOverlay').classList.remove('hidden'); });
   $('helpClose').addEventListener('click', function(){ $('helpOverlay').classList.add('hidden'); });
+
+  /* ---------- weapons: host-simulated, pooled visuals ----------
+     Heat (Ryan's ruling): 10s continuous fire = heat 100; hitting 100
+     forces a 3s cooldown; releasing early at heat H starts a cooldown
+     of 3*(H/100)s. Heat drains to 0 across the cooldown; no firing
+     while cooling. Rockets: 4/side, +1 per 30s. Flares: 3/side, a
+     60s timer refills the side to full. Phase 2 rockets fly straight
+     (lock-on/homing arrive with Phase 3 targets). */
+  var _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler();
+  function planeForward(out){
+    _e.set(P1.pitch, P1.heading, 0, 'YXZ');
+    return out.set(0,0,-1).applyEuler(_e);
+  }
+  function muzzlePos(side, out){
+    out.set(side==='L' ? -3.9 : 3.9, -0.15, -0.6);
+    return P1.mesh.localToWorld(out);
+  }
+
+  /* tracers: pooled streaks */
+  var tracerPool = [];
+  {
+    var tGeo = new THREE.BoxGeometry(0.09, 0.09, 3.4);
+    var tMat = new THREE.MeshBasicMaterial({color:0xffd9a0});
+    for (var ti=0; ti<44; ti++){
+      var tm = new THREE.Mesh(tGeo, tMat);
+      tm.visible = false; scene.add(tm);
+      tracerPool.push({m:tm, vel:new THREE.Vector3(), life:0});
+    }
+  }
+  var tracerIdx = 0, tracerAcc = { L:0, R:0 };
+  function spawnTracer(side){
+    var t = tracerPool[tracerIdx]; tracerIdx = (tracerIdx+1) % tracerPool.length;
+    muzzlePos(side, t.m.position);
+    planeForward(t.vel).multiplyScalar(240);
+    t.vel.x += (Math.random()-0.5)*7; t.vel.y += (Math.random()-0.5)*7; t.vel.z += (Math.random()-0.5)*7;
+    t.m.quaternion.copy(P1.mesh.quaternion);
+    t.m.visible = true; t.life = 0.38;
+  }
+  /* muzzle flashes: one sprite per side, shown while that side fires */
+  var flashTex = puffTexture();
+  function makeFlash(side){
+    var sm = new THREE.SpriteMaterial({map:flashTex, color:0xffc46b, transparent:true, opacity:0.95, depthWrite:false});
+    var s = new THREE.Sprite(sm); s.scale.set(2.4, 2.4, 1); s.visible = false;
+    scene.add(s); return s;
+  }
+  var flashL = makeFlash('L'), flashR = makeFlash('R');
+
+  /* rockets: pooled meshes + smoke sprite pool */
+  var rocketPool = [];
+  {
+    var rBody = new THREE.MeshLambertMaterial({color:0xd8dee6});
+    var rTip  = new THREE.MeshLambertMaterial({color:0xd8433a});
+    for (var ri=0; ri<8; ri++){
+      var rg = new THREE.Group();
+      var rb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.7, 8), rBody);
+      rb.rotation.x = Math.PI/2; rg.add(rb);
+      var rt = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 8), rTip);
+      rt.rotation.x = -Math.PI/2; rt.position.z = -1.1; rg.add(rt);
+      rg.visible = false; scene.add(rg);
+      rocketPool.push({m:rg, vel:new THREE.Vector3(), life:0, smokeAcc:0});
+    }
+  }
+  var smokePool = [];
+  for (var si=0; si<70; si++){
+    var sm2 = new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex, color:0xcfd6dd, transparent:true, opacity:0, depthWrite:false}));
+    sm2.visible = false; scene.add(sm2);
+    smokePool.push({s:sm2, life:0, max:1});
+  }
+  var smokeIdx = 0;
+  function spawnSmoke(pos, scale){
+    var p = smokePool[smokeIdx]; smokeIdx = (smokeIdx+1) % smokePool.length;
+    p.s.position.copy(pos); p.s.scale.set(scale, scale, 1);
+    p.s.material.color.setHex(0xcfd6dd);
+    p.s.visible = true; p.life = p.max = 0.55 + Math.random()*0.3;
+  }
+  function flashBurst(pos, big){
+    var p = smokePool[smokeIdx]; smokeIdx = (smokeIdx+1) % smokePool.length;
+    p.s.position.copy(pos); p.s.scale.set(big?7:4, big?7:4, 1);
+    p.s.material.color.setHex(0xffc46b);
+    p.s.visible = true; p.life = p.max = 0.3;
+  }
+  function fireRocket(side){
+    var s = P1.weap[side]; if (!s || s.rockets <= 0) return;
+    s.rockets--;
+    for (var i=0;i<rocketPool.length;i++){
+      var r = rocketPool[i];
+      if (r.life > 0) continue;
+      r.m.position.set(side==='L' ? -2.3 : 2.3, -0.35, -0.4);
+      P1.mesh.localToWorld(r.m.position);
+      planeForward(r.vel).multiplyScalar(P1.speed + 55);
+      r.m.quaternion.copy(P1.mesh.quaternion);
+      r.m.visible = true; r.life = 4; r.smokeAcc = 0;
+      return;
+    }
+  }
+  /* flares: pooled bright sparks with gravity */
+  var flarePool = [];
+  for (var fi=0; fi<64; fi++){
+    var fs = new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex, color:0xffb347, transparent:true, opacity:0, depthWrite:false}));
+    fs.visible = false; scene.add(fs);
+    flarePool.push({s:fs, vel:new THREE.Vector3(), life:0, max:1});
+  }
+  var flareIdx = 0;
+  function fireFlare(side){
+    var s = P1.weap[side]; if (!s || s.flares <= 0) return;
+    s.flares--;
+    _v1.set(side==='L' ? -1.2 : 1.2, -0.3, 1.6);
+    P1.mesh.localToWorld(_v1);
+    planeForward(_v2);
+    for (var n=0; n<10; n++){
+      var f = flarePool[flareIdx]; flareIdx = (flareIdx+1) % flarePool.length;
+      f.s.position.copy(_v1);
+      f.vel.copy(_v2).multiplyScalar(P1.speed * 0.35);
+      f.vel.x += (side==='L' ? -1 : 1) * (3 + Math.random()*7);
+      f.vel.y += -2 - Math.random()*5;
+      f.vel.z += (Math.random()-0.5)*6;
+      f.s.scale.set(1.1, 1.1, 1);
+      f.s.visible = true; f.life = f.max = 1.5 + Math.random()*0.5;
+    }
+  }
+  /* visible rockets under the wings: 2 per side, hide as ammo is spent */
+  var wingRockets = { L:[], R:[] };
+  {
+    var wBody = new THREE.MeshLambertMaterial({color:0xd8dee6});
+    var wTip  = new THREE.MeshLambertMaterial({color:0xd8433a});
+    ['L','R'].forEach(function(side){
+      for (var wi=0; wi<2; wi++){
+        var wg = new THREE.Group();
+        var wb = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.4, 8), wBody);
+        wb.rotation.x = Math.PI/2; wg.add(wb);
+        var wt = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.45, 8), wTip);
+        wt.rotation.x = -Math.PI/2; wt.position.z = -0.9; wg.add(wt);
+        wg.position.set((side==='L' ? -1 : 1) * (1.7 + wi*1.1), -0.32, -0.4);
+        P1.mesh.add(wg); wingRockets[side].push(wg);
+      }
+    });
+  }
+  function startCooldown(s){
+    s.cooling = true; s.coolFrom = s.heat;
+    s.coolDur = 3 * (s.heat/100); s.coolT = s.coolDur;
+    if (s.coolDur <= 0.01){ s.cooling = false; s.heat = 0; }
+  }
+  function updateSide(s, firingIn, dt){
+    s.sel = s._selInput || s.sel;
+    var firing = firingIn && s.sel==='gat' && !s.cooling;
+    if (firing){
+      s.heat += dt * 10;                       // 10s of fire = max heat
+      if (s.heat >= 100){ s.heat = 100; startCooldown(s); firing = false; }
+    } else if (s.firing && !firingIn && s.heat > 0 && !s.cooling){
+      startCooldown(s);                        // released early: proportional cooldown
+    }
+    s.firing = firing;
+    if (s.cooling){
+      s.coolT -= dt;
+      s.heat = s.coolT > 0 ? s.coolFrom * (s.coolT / s.coolDur) : 0;
+      if (s.coolT <= 0){ s.cooling = false; s.heat = 0; }
+    }
+    if (s.rockets < 4){
+      s.rockRefill += dt;
+      while (s.rockRefill >= 30 && s.rockets < 4){ s.rockets++; s.rockRefill -= 30; }
+      if (s.rockets >= 4) s.rockRefill = 0;
+    }
+    if (s.flares < 3){
+      s.flareRefill += dt;
+      if (s.flareRefill >= 60){ s.flares = 3; s.flareRefill = 0; }
+    } else s.flareRefill = 0;
+    return firing;
+  }
+  function updateWeapons(dt, fireL, fireR){
+    P1.weap.L._selInput = ctl.selL; P1.weap.R._selInput = ctl.selR;
+    var fL = updateSide(P1.weap.L, fireL, dt);
+    var fR = updateSide(P1.weap.R, fireR, dt);
+    /* tracers + flashes */
+    if (fL){
+      tracerAcc.L += dt;
+      while (tracerAcc.L > 0.033){ tracerAcc.L -= 0.033; spawnTracer('L'); }
+      muzzlePos('L', flashL.position);
+      flashL.material.opacity = 0.55 + Math.random()*0.45;
+      flashL.visible = true;
+    } else { tracerAcc.L = 0; flashL.visible = false; }
+    if (fR){
+      tracerAcc.R += dt;
+      while (tracerAcc.R > 0.033){ tracerAcc.R -= 0.033; spawnTracer('R'); }
+      muzzlePos('R', flashR.position);
+      flashR.material.opacity = 0.55 + Math.random()*0.45;
+      flashR.visible = true;
+    } else { tracerAcc.R = 0; flashR.visible = false; }
+    var i, r, f, p;
+    for (i=0;i<tracerPool.length;i++){
+      var t = tracerPool[i]; if (t.life <= 0) continue;
+      t.life -= dt;
+      t.m.position.addScaledVector(t.vel, dt);
+      if (t.life <= 0) t.m.visible = false;
+    }
+    for (i=0;i<rocketPool.length;i++){
+      r = rocketPool[i]; if (r.life <= 0) continue;
+      r.life -= dt;
+      r.vel.multiplyScalar(1 + dt*0.7);        // rockets accelerate away
+      r.m.position.addScaledVector(r.vel, dt);
+      r.smokeAcc += dt;
+      while (r.smokeAcc > 0.03){ r.smokeAcc -= 0.03; spawnSmoke(r.m.position, 1.6 + Math.random()*1.4); }
+      if (r.m.position.y <= 3){ flashBurst(r.m.position, true); r.life = 0; }
+      if (r.life <= 0) r.m.visible = false;
+    }
+    for (i=0;i<smokePool.length;i++){
+      p = smokePool[i]; if (p.life <= 0) continue;
+      p.life -= dt;
+      p.s.material.opacity = 0.4 * Math.max(0, p.life / p.max);
+      if (p.life <= 0) p.s.visible = false;
+    }
+    for (i=0;i<flarePool.length;i++){
+      f = flarePool[i]; if (f.life <= 0) continue;
+      f.life -= dt;
+      f.vel.y -= 9 * dt;
+      f.s.position.addScaledVector(f.vel, dt);
+      f.s.material.opacity = Math.max(0, f.life / f.max);
+      if (f.life <= 0) f.s.visible = false;
+    }
+    /* wing rocket visibility follows ammo */
+    wingRockets.L.forEach(function(m, ix){ m.visible = P1.weap.L.rockets > ix; });
+    wingRockets.R.forEach(function(m, ix){ m.visible = P1.weap.R.rockets > ix; });
+  }
 
   /* ---------- HUD: radar (frame + sweep, no enemies in phase 1) ---------- */
   var radarCtx = $('radar').getContext('2d');
@@ -524,10 +949,21 @@ else {
   }
   var SPEED_ARC_LEN = 148;   // approx path length of the speed arc
   $('speedArcFill').style.strokeDasharray = SPEED_ARC_LEN;
+  var WEAP_NAMES = { gat:'GATLING', flare:'FLARE', rock:'ROCKETS', emp:'EMP' };
+  function pipsText(n, max){ var s=''; for (var i=0;i<max;i++) s += '<span class="'+(i<n?'':'off')+'">●</span>'; return s; }
+  function paintWeapPanel(sfx, s){
+    $('hwName'+sfx).textContent = WEAP_NAMES[s.sel] || 'GATLING';
+    $('hwHeat'+sfx).style.width = clamp(s.heat,0,100) + '%';
+    $('hwHeatBar'+sfx).classList.toggle('cooling', s.cooling);
+    $('hwRock'+sfx).innerHTML = pipsText(s.rockets, 4);
+    $('hwFlare'+sfx).innerHTML = pipsText(s.flares, 3);
+  }
   function paintHud(){
     $('hudShieldFill').style.width = clamp(P1.shield,0,100) + '%';
     $('speedNum').textContent = Math.round(P1.speed);
     $('speedArcFill').style.strokeDashoffset = SPEED_ARC_LEN * (1 - (P1.speed-MIN_SPEED)/(MAX_SPEED-MIN_SPEED));
+    paintWeapPanel('L', P1.weap.L);
+    paintWeapPanel('R', P1.weap.R);
   }
 
   /* ---------- flight loop ---------- */
@@ -585,6 +1021,9 @@ else {
     var look = P1.pos.clone().add(new THREE.Vector3(0, 1.2, -14).applyEuler(new THREE.Euler(P1.pitch*0.7, P1.heading, 0, 'YXZ')));
     camera.lookAt(look);
     camera.rotation.z += P1.roll * 0.38;   // lean into the bank
+
+    /* weapons: phone fire state wins while the phone is live, else Space */
+    updateWeapons(dt, useCtl ? ctl.fireL : !!keymap.Space, useCtl ? ctl.fireR : !!keymap.Space);
 
     drawRadar(now);
     paintHud();

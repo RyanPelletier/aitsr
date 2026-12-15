@@ -136,9 +136,11 @@
 /* ================= transport (classic script) =================
    Firestore message bus on the shared paint-garden project, generic
    party-game path: games/plane-game/matches/{code}/messages.
-   One state doc per side, overwritten in place (never a stream of adds):
-     messages/ctl-{cid}  controller -> host input state
-     messages/host       host -> controller run state
+   Project rules are CREATE-only with the fixed message shape
+   {from, type, to, t, dataJson}: every send is an add() with the real
+   payload JSON-encoded in dataJson; receivers unwrap it and ignore
+   their own messages by the from field. (The earlier set()-a-state-doc
+   scheme is denied by the rules — no phone could ever connect.)
    BroadcastChannel mirrors everything for same-browser tab testing. */
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
@@ -168,8 +170,11 @@ var Bus = {
           self.lastOk = true;
           snap.docChanges().forEach(function(ch){
             if(ch.type==="removed") return;
-            var d = ch.doc.data(); d._id = ch.doc.id;
-            if(d._id === self.myDocId()) return;      // ignore own writes
+            var raw = ch.doc.data();
+            if(raw.from === self.cid) return;         // ignore own writes
+            var d = null;
+            try{ d = JSON.parse(raw.dataJson || "{}"); }catch(e){ return; }
+            d._id = ch.doc.id; d.t = raw.t;
             try{ onMsg(d); }catch(e){ console.warn("bus msg", e); }
           });
         }, function(err){ console.warn("bus listen", err); });
@@ -186,8 +191,13 @@ var Bus = {
   send:function(payload){
     payload.t = Date.now(); payload._id = this.myDocId();
     if(this.col){
-      var doc = Object.assign({}, payload); delete doc._id;
-      this.col.doc(this.myDocId()).set(doc).catch(function(e){ console.warn("bus send", e); });
+      // Firestore rules for this project: message docs are CREATE-only via
+      // add(), with exactly the fields {from, type, to, t, dataJson} — a
+      // doc(id).set() with raw payload fields is denied (that was the
+      // phase-1 phone-connection bug). Payload rides inside dataJson.
+      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:'', t:payload.t,
+                  dataJson: JSON.stringify(payload) };
+      this.col.add(msg).catch(function(e){ console.warn("bus send", e); });
     }
     if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
   }

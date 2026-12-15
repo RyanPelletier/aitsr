@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Plane Game — AITSR</title>
+<style>
+  :root{
+    --ink:#eaf6ff; --muted:#8fb8d8; --accent:#59c7f7; --good:#5df2a6;
+    --panel:rgba(8,20,36,.82); --line:rgba(140,200,255,.28);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#79b8e8;color:var(--ink);
+    font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;}
+  canvas.game{position:fixed;inset:0;display:block;}
+  .hidden{display:none !important;}
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);border-radius:14px;padding:12px 22px;font-size:17px;letter-spacing:.04em;}
+  .btn:active{transform:scale(.97);}
+  .btn.primary{border-color:var(--accent);color:var(--accent);font-weight:700;}
+
+  /* ---------- shared shield bar ---------- */
+  .shieldWrap{width:min(520px,72vw);}
+  .shieldBar{height:14px;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;background:rgba(0,10,24,.45);}
+  .shieldFill{height:100%;width:100%;background:linear-gradient(90deg,#2ea8e0,#6ee7ff);transition:width .15s linear;}
+
+  /* ---------- host HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5;}
+  #hudShield{position:absolute;top:16px;left:50%;transform:translateX(-50%);}
+  #hudSpeed{position:absolute;left:22px;bottom:22px;text-align:center;}
+  #speedNum{font-size:40px;font-weight:800;line-height:1;text-shadow:0 2px 12px rgba(0,30,60,.55);}
+  #speedArc{width:110px;height:64px;display:block;margin:0 auto;}
+  #radar{position:absolute;right:22px;bottom:22px;width:150px;height:150px;border:1.5px solid var(--line);
+    border-radius:6px;background:rgba(4,24,20,.55);}
+  #connDot{position:absolute;top:16px;left:20px;font-size:14px;font-weight:700;color:var(--muted);letter-spacing:.06em;}
+  #connDot .on{color:var(--good);}
+  #helpBtn{position:fixed;right:18px;top:14px;z-index:12;width:42px;height:42px;border-radius:50%;
+    font-size:21px;font-weight:800;padding:0;}
+  #hubLink{position:fixed;left:18px;bottom:18px;z-index:11;color:#dff2ff;text-decoration:none;font-size:14px;
+    text-shadow:0 1px 8px rgba(0,30,60,.7);pointer-events:auto;}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:16px;background:rgba(10,30,55,.45);text-align:center;padding:20px;}
+  .overlay .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 30px;
+    display:flex;flex-direction:column;align-items:center;gap:12px;max-width:min(92vw,560px);}
+  #roomCode{font-size:52px;font-weight:900;letter-spacing:.35em;padding-left:.35em;color:#fff;}
+  #qrBox{background:#fff;border-radius:12px;padding:6px;line-height:0;}
+  #qrBox svg{width:170px;height:170px;}
+  .overlay p{margin:0;color:var(--muted);font-size:15.5px;line-height:1.5;max-width:46ch;}
+  .overlay p b{color:var(--ink);}
+  .overlay h2{margin:0;font-size:22px;letter-spacing:.06em;}
+
+  /* ---------- phone controller ---------- */
+  #ctl{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2138,#12314f);}
+  #ctlShield{padding:10px 14px 4px;}
+  #ctlShield .shieldWrap{width:100%;}
+  #ctlMid{flex:1;display:flex;align-items:stretch;gap:10px;padding:10px 12px;}
+  .station{flex:1;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;}
+  #thrWrap{width:118px;display:flex;flex-direction:column;align-items:center;gap:8px;}
+  #thrTrack{position:relative;flex:1;width:64px;border:1.5px solid var(--line);border-radius:32px;
+    background:rgba(0,10,24,.5);touch-action:none;}
+  #thrFill{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 32px 32px;background:rgba(89,199,247,.35);pointer-events:none;}
+  #thrHandle{position:absolute;left:50%;transform:translate(-50%,50%);width:84px;height:52px;border-radius:14px;
+    background:linear-gradient(180deg,#2b5878,#173a55);border:1.5px solid var(--accent);
+    display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #thrHandle::before,#thrHandle::after{content:"";position:absolute;left:14px;right:14px;height:3px;border-radius:2px;background:rgba(220,245,255,.75);}
+  #thrHandle::before{top:16px;} #thrHandle::after{bottom:16px;}
+  #thrNum{font-size:22px;font-weight:800;min-height:26px;}
+  #ctlMsg{padding:4px 14px 8px;text-align:center;font-size:16px;font-weight:700;color:var(--ink);min-height:26px;}
+  #ctlDot{padding:0 14px 10px;text-align:center;font-size:13px;color:var(--muted);font-weight:700;letter-spacing:.08em;}
+  #ctlDot .on{color:var(--good);}
+  #tiltBtn{align-self:center;margin-bottom:12px;}
+</style>
+</head>
+<body>
+
+<!-- ================= HOST ================= -->
+<div id="hostUI" class="hidden">
+  <div id="hud">
+    <div id="connDot">●</div>
+    <div id="hudShield" class="shieldWrap"><div class="shieldBar"><div class="shieldFill" id="hudShieldFill"></div></div></div>
+    <div id="hudSpeed">
+      <svg id="speedArc" viewBox="0 0 110 64">
+        <path d="M8,58 A50,50 0 0 1 102,58" fill="none" stroke="rgba(160,215,255,.3)" stroke-width="7" stroke-linecap="round"/>
+        <path id="speedArcFill" d="M8,58 A50,50 0 0 1 102,58" fill="none" stroke="#59c7f7" stroke-width="7" stroke-linecap="round"/>
+      </svg>
+      <div id="speedNum">0</div>
+    </div>
+    <canvas id="radar" width="150" height="150"></canvas>
+  </div>
+  <button class="btn" id="helpBtn">?</button>
+  <a id="hubLink" href="index.html">← AITSR</a>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <div id="qrBox"></div>
+      <div id="roomCode">····</div>
+      <p>Scan with a phone, or open this page on the phone and add <b>?join=CODE</b></p>
+      <button class="btn primary" id="soloBtn">FLY SOLO</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="card">
+      <h2>?</h2>
+      <p><b>Phone:</b> scan the code, tap to allow tilt, tilt to steer. Drag the center handle up for speed, down to slow down.</p>
+      <p><b>Keyboard:</b> ↑ ↓ pitch &nbsp;·&nbsp; ← → roll &nbsp;·&nbsp; W / S throttle</p>
+      <button class="btn primary" id="helpClose">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PHONE CONTROLLER ================= -->
+<div id="ctl" class="hidden">
+  <div id="ctlShield"><div class="shieldWrap"><div class="shieldBar"><div class="shieldFill" id="ctlShieldFill"></div></div></div></div>
+  <div id="ctlMid">
+    <div class="station" id="stationL"></div>
+    <div id="thrWrap">
+      <div id="thrTrack"><div id="thrFill"></div><div id="thrHandle"></div></div>
+      <div id="thrNum">0%</div>
+    </div>
+    <div class="station" id="stationR"></div>
+  </div>
+  <div id="ctlMsg">Connecting…</div>
+  <button class="btn primary" id="tiltBtn">TAP TO FLY</button>
+  <div id="ctlDot">···</div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+/* ================= transport (classic script) =================
+   Firestore message bus on the shared paint-garden project, generic
+   party-game path: games/plane-game/matches/{code}/messages.
+   One state doc per side, overwritten in place (never a stream of adds):
+     messages/ctl-{cid}  controller -> host input state
+     messages/host       host -> controller run state
+   BroadcastChannel mirrors everything for same-browser tab testing. */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
+  authDomain: "paint-garden.firebaseapp.com",
+  projectId: "paint-garden",
+  storageBucket: "paint-garden.firebasestorage.app",
+  messagingSenderId: "385292682503",
+  appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
+  measurementId: "G-6NGD6YSB52"
+};
+var GAME_SLUG = "plane-game";
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function makeCode(){ var s=""; for(var i=0;i<4;i++) s+=CODE_ALPHABET[Math.floor(Math.random()*CODE_ALPHABET.length)]; return s; }
+function qs(name){ return new URLSearchParams(location.search).get(name); }
+
+var Bus = {
+  db:null, col:null, bc:null, code:null, role:null, cid:null, unsub:null, lastOk:false,
+  init:function(code, role, onMsg){
+    this.code=code; this.role=role; this.cid = Math.random().toString(36).slice(2,8);
+    try{
+      if(window.firebase && FIREBASE_CONFIG.apiKey.indexOf("__")!==0){
+        if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        this.db = firebase.firestore();
+        this.col = this.db.collection("games").doc(GAME_SLUG).collection("matches").doc(code).collection("messages");
+        var self=this;
+        this.unsub = this.col.onSnapshot(function(snap){
+          self.lastOk = true;
+          snap.docChanges().forEach(function(ch){
+            if(ch.type==="removed") return;
+            var d = ch.doc.data(); d._id = ch.doc.id;
+            if(d._id === self.myDocId()) return;      // ignore own writes
+            try{ onMsg(d); }catch(e){ console.warn("bus msg", e); }
+          });
+        }, function(err){ console.warn("bus listen", err); });
+      }
+    }catch(e){ console.warn("bus init", e); }
+    try{
+      this.bc = new BroadcastChannel("sih-"+code);
+      var self2=this;
+      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ d._id = d._id||""; try{ onMsg(d); }catch(e){} } };
+    }catch(e){}
+    return this;
+  },
+  myDocId:function(){ return this.role==="host" ? "host" : "ctl-"+this.cid; },
+  send:function(payload){
+    payload.t = Date.now(); payload._id = this.myDocId();
+    if(this.col){
+      var doc = Object.assign({}, payload); delete doc._id;
+      this.col.doc(this.myDocId()).set(doc).catch(function(e){ console.warn("bus send", e); });
+    }
+    if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
+  }
+};
+</script>
+
+<script>
+/* ================================================================
+   PLANE GAME — host 3D flight + phone tilt controller in one file.
+   Host (default): Three.js r128, above-the-clouds map, chase cam.
+   Controller (?join=CODE or ?c=CODE): tilt + throttle console.
+   Phase 1: flight core only. No weapons, no enemies.
+   ================================================================ */
+var $ = function(id){ return document.getElementById(id); };
+var clamp = function(v,a,b){ return Math.max(a, Math.min(b, v)); };
+var lerp = function(a,b,t){ return a+(b-a)*t; };
+var params = new URLSearchParams(location.search);
+var joinCode = (params.get('join')||params.get('c')||'').toUpperCase();
+
+/* ==================== CONTROLLER ==================== */
+if (joinCode) {
+  $('ctl').classList.remove('hidden');
+  var cState = { pitch:0, roll:0, throttle:0.35 };
+  var lastSent = '', lastSendT = 0, tiltOn = false, haveBase = false, baseA = 0, baseB = 0;
+  var msg = $('ctlMsg');
+
+  Bus.init(joinCode, 'ctl', function(d){
+    if (d.kind==='state'){
+      $('ctlDot').innerHTML = '<span class="on">●</span> ' + joinCode;
+      $('ctlShieldFill').style.width = clamp(d.shield||0,0,100) + '%';
+      if (tiltOn) msg.textContent = '✈';
+    }
+  });
+  function push(force){
+    var now = Date.now();
+    var snap = JSON.stringify(cState);
+    if (!force && snap===lastSent && now-lastSendT<1500) return;
+    if (!force && now-lastSendT<85) return;                 // ~12 Hz ceiling on the state doc
+    lastSent = snap; lastSendT = now;
+    Bus.send({kind:'input', pitch:+cState.pitch.toFixed(3), roll:+cState.roll.toFixed(3), throttle:+cState.throttle.toFixed(3)});
+  }
+  setInterval(function(){ push(false); }, 85);
+  Bus.send({kind:'hello'});
+
+  /* --- tilt (DeviceOrientation, one-tap iOS permission) --- */
+  function onTilt(e){
+    if (e.beta===null || e.gamma===null) return;
+    var ang = (screen.orientation && screen.orientation.angle) || 0;
+    var a, b;   // a = pitch axis reading, b = roll axis reading
+    if (ang===90){ a = e.gamma; b = -e.beta; }
+    else if (ang===270 || ang===-90){ a = -e.gamma; b = e.beta; }
+    else { a = e.beta; b = e.gamma; }
+    if (!haveBase){ baseA = a; baseB = b; haveBase = true; }
+    cState.pitch = clamp((a - baseA)/28, -1, 1);
+    cState.roll  = clamp((b - baseB)/28, -1, 1);
+    if (Math.abs(cState.pitch)<0.05) cState.pitch = 0;
+    if (Math.abs(cState.roll)<0.05) cState.roll = 0;
+  }
+  function startTilt(){
+    tiltOn = true; haveBase = false;
+    $('tiltBtn').classList.add('hidden');
+    msg.textContent = '✈';
+    window.addEventListener('deviceorientation', onTilt);
+  }
+  $('tiltBtn').addEventListener('click', function(){
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      DeviceOrientationEvent.requestPermission().then(function(r){
+        if (r==='granted') startTilt(); else msg.textContent = 'Tilt denied';
+      }).catch(function(){ msg.textContent = 'Tilt unavailable'; });
+    } else if (typeof DeviceOrientationEvent !== 'undefined'){ startTilt(); }
+    else msg.textContent = 'No tilt sensor';
+  });
+
+  /* --- throttle handle: drag up = faster, down = slower --- */
+  var track = $('thrTrack'), dragging = false;
+  function setThrottleFromEvent(e){
+    var r = track.getBoundingClientRect();
+    cState.throttle = clamp(1 - (e.clientY - r.top)/r.height, 0, 1);
+    paintThrottle(); push(false);
+  }
+  function paintThrottle(){
+    var pct = Math.round(cState.throttle*100);
+    $('thrHandle').style.bottom = (cState.throttle*100) + '%';
+    $('thrFill').style.height = (cState.throttle*100) + '%';
+    $('thrNum').textContent = pct + '%';
+  }
+  track.addEventListener('pointerdown', function(e){ dragging = true; track.setPointerCapture(e.pointerId); setThrottleFromEvent(e); });
+  track.addEventListener('pointermove', function(e){ if (dragging) setThrottleFromEvent(e); });
+  track.addEventListener('pointerup', function(){ dragging = false; push(true); });
+  track.addEventListener('pointercancel', function(){ dragging = false; });
+  $('thrHandle').style.bottom = (cState.throttle*100) + '%';
+  paintThrottle();
+  $('ctlDot').innerHTML = '··· ' + joinCode;
+}
+
+/* ==================== HOST ==================== */
+else {
+  $('hostUI').classList.remove('hidden');
+
+  /* ---------- renderer / scene: above the clouds ---------- */
+  var renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.domElement.className = 'game';
+  document.body.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x79b8e8);
+  scene.fog = new THREE.Fog(0xa8d0f0, 220, 1600);
+  var camera = new THREE.PerspectiveCamera(66, innerWidth/innerHeight, 0.1, 4000);
+  camera.position.set(0, 130, 26);
+
+  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5f87b8, 0.95));
+  var sun = new THREE.DirectionalLight(0xffffff, 1.15);
+  sun.position.set(120, 220, 60);
+  scene.add(sun);
+
+  /* cloud deck: one big soft-textured plane far below + drifting puffs */
+  function cloudTexture(){
+    var c = document.createElement('canvas'); c.width = c.height = 512;
+    var x = c.getContext('2d');
+    x.clearRect(0,0,512,512);
+    for (var i=0;i<260;i++){
+      var px = Math.random()*512, py = Math.random()*512, r = 24+Math.random()*70;
+      var g = x.createRadialGradient(px,py,1,px,py,r);
+      g.addColorStop(0,'rgba(255,255,255,.55)');
+      g.addColorStop(0.6,'rgba(255,255,255,.28)');
+      g.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.beginPath(); x.arc(px,py,r,0,Math.PI*2); x.fill();
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10,10);
+    return t;
+  }
+  var deck = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshLambertMaterial({map:cloudTexture(), transparent:true, opacity:0.96, depthWrite:false})
+  );
+  deck.rotation.x = -Math.PI/2; deck.position.y = 0;
+  scene.add(deck);
+
+  function puffTexture(){
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    for (var i=0;i<26;i++){
+      var px = 24+Math.random()*80, py = 44+Math.random()*40, r = 12+Math.random()*26;
+      var g = x.createRadialGradient(px,py,1,px,py,r);
+      g.addColorStop(0,'rgba(255,255,255,.85)');
+      g.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.beginPath(); x.arc(px,py,r,0,Math.PI*2); x.fill();
+    }
+    return new THREE.CanvasTexture(c);
+  }
+  var puffTex = puffTexture();
+  var puffs = [];
+  for (var pi=0; pi<70; pi++){
+    var pm = new THREE.SpriteMaterial({map:puffTex, transparent:true, opacity:0.55+Math.random()*0.4, depthWrite:false});
+    var sp = new THREE.Sprite(pm);
+    sp.scale.set(60+Math.random()*130, 22+Math.random()*36, 1);
+    sp.position.set((Math.random()-0.5)*1600, -14-Math.random()*36, (Math.random()-0.5)*1600);
+    scene.add(sp); puffs.push(sp);
+  }
+
+  /* ---------- the plane: primitives only ----------
+     Kept as one self-contained group per player so split-screen /
+     a second player can reuse buildPlane() later. */
+  function buildPlane(){
+    var g = new THREE.Group();
+    var bodyM = new THREE.MeshLambertMaterial({color:0xe8edf2});
+    var accM  = new THREE.MeshLambertMaterial({color:0xd8433a});
+    var darkM = new THREE.MeshLambertMaterial({color:0x22303c});
+    var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.34, 5.6, 10), bodyM);
+    fus.rotation.x = Math.PI/2; g.add(fus);
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 10), accM);
+    nose.rotation.x = Math.PI/2; nose.position.z = -3.6; g.add(nose);
+    var prop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.08), darkM);
+    prop.position.z = -4.5; prop.name = 'prop'; g.add(prop);
+    var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), new THREE.MeshLambertMaterial({color:0x9fd8f2}));
+    canopy.scale.set(0.85, 0.62, 1.5); canopy.position.set(0, 0.5, -0.7); g.add(canopy);
+    var wing = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.12, 1.5), accM);
+    wing.position.z = -0.5; g.add(wing);
+    var tail = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 1.0), accM);
+    tail.position.z = 2.7; g.add(tail);
+    var fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 1.0), accM);
+    fin.position.set(0, 0.6, 2.7); g.add(fin);
+    return g;
+  }
+  var planeMesh = buildPlane();
+  scene.add(planeMesh);
+
+  /* ---------- per-player flight state (separable for later split-screen) ---------- */
+  var MIN_SPEED = 14, MAX_SPEED = 85;
+  var FLOOR_Y = 26, CEIL_Y = 420;
+  function makePlayer(){
+    return {
+      mesh: null,
+      pos: new THREE.Vector3(0, 130, 0),
+      heading: 0,          // yaw, radians; 0 = -Z
+      pitch: 0, roll: 0,   // smoothed visual/flight pitch & roll, radians
+      speed: 30, throttle: 0.35,
+      shield: 100, hull: 100,
+      input: { pitch:0, roll:0, throttle:null }
+    };
+  }
+  var P1 = makePlayer(); P1.mesh = planeMesh;
+
+  /* ---------- input: phone controller + keyboard fallback ---------- */
+  var ctl = { pitch:0, roll:0, throttle:null, last:0 };
+  var keymap = {};
+  window.addEventListener('keydown', function(e){
+    keymap[e.code] = true;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].indexOf(e.code)>=0) e.preventDefault();
+  });
+  window.addEventListener('keyup', function(e){ keymap[e.code] = false; });
+  function keyboardInput(dt){
+    var p = 0, r = 0;
+    if (keymap.ArrowUp) p += 1;
+    if (keymap.ArrowDown) p -= 1;
+    if (keymap.ArrowLeft) r -= 1;
+    if (keymap.ArrowRight) r += 1;
+    if (keymap.KeyW || keymap.Equal) P1.throttle = clamp(P1.throttle + dt*0.55, 0, 1);
+    if (keymap.KeyS || keymap.Minus) P1.throttle = clamp(P1.throttle - dt*0.55, 0, 1);
+    return { pitch:p, roll:r };
+  }
+
+  /* ---------- bus / room ---------- */
+  var code = makeCode();
+  $('roomCode').textContent = code;
+  {
+    var url = location.origin + location.pathname + '?join=' + code;
+    try{
+      var qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      $('qrBox').innerHTML = qr.createSvgTag({cellSize:5, margin:10, scalable:true});
+    }catch(e){ $('qrBox').textContent = url; }
+  }
+  var started = false;
+  function startRun(){
+    if (started) return; started = true;
+    $('startOverlay').classList.add('hidden');
+  }
+  $('soloBtn').addEventListener('click', startRun);
+  Bus.init(code, 'host', function(d){
+    if (d.kind==='input' || d.kind==='hello'){
+      $('connDot').innerHTML = '<span class="on">●</span>';
+      if (d.kind==='input'){
+        ctl.pitch = d.pitch||0; ctl.roll = d.roll||0;
+        if (typeof d.throttle === 'number') ctl.throttle = d.throttle;
+        ctl.last = performance.now();
+      }
+      if (!started) startRun();
+    }
+  });
+  var stateTimer = 0, lastStateJson = '';
+  function pushState(dt){
+    stateTimer -= dt; if (stateTimer > 0) return; stateTimer = 0.4;
+    var payload = {kind:'state', shield:Math.round(P1.shield), hull:Math.round(P1.hull), speed:Math.round(P1.speed)};
+    var j = JSON.stringify(payload);
+    if (j !== lastStateJson){ lastStateJson = j; Bus.send(payload); }
+  }
+
+  $('helpBtn').addEventListener('click', function(){ $('helpOverlay').classList.remove('hidden'); });
+  $('helpClose').addEventListener('click', function(){ $('helpOverlay').classList.add('hidden'); });
+
+  /* ---------- HUD: radar (frame + sweep, no enemies in phase 1) ---------- */
+  var radarCtx = $('radar').getContext('2d');
+  function drawRadar(now){
+    var x = radarCtx, S = 150, C = S/2;
+    x.clearRect(0,0,S,S);
+    x.strokeStyle = 'rgba(120,255,190,.35)'; x.lineWidth = 1;
+    [0.66, 0.36].forEach(function(f){
+      x.beginPath(); x.arc(C, C, C*f, 0, Math.PI*2); x.stroke();
+    });
+    x.beginPath(); x.moveTo(C,6); x.lineTo(C,S-6); x.moveTo(6,C); x.lineTo(S-6,C); x.stroke();
+    var a = (now*0.0012) % (Math.PI*2);
+    x.beginPath(); x.moveTo(C,C);
+    x.arc(C, C, C-4, a-0.5, a); x.closePath();
+    x.fillStyle = 'rgba(110,255,180,.13)'; x.fill();
+    x.beginPath(); x.moveTo(C,C); x.lineTo(C+Math.cos(a)*(C-4), C+Math.sin(a)*(C-4));
+    x.strokeStyle = 'rgba(140,255,200,.9)'; x.lineWidth = 2; x.stroke();
+    x.beginPath(); x.arc(C, C, 3.4, 0, Math.PI*2);
+    x.fillStyle = '#dff2ff'; x.fill();
+  }
+  var SPEED_ARC_LEN = 148;   // approx path length of the speed arc
+  $('speedArcFill').style.strokeDasharray = SPEED_ARC_LEN;
+  function paintHud(){
+    $('hudShieldFill').style.width = clamp(P1.shield,0,100) + '%';
+    $('speedNum').textContent = Math.round(P1.speed);
+    $('speedArcFill').style.strokeDashoffset = SPEED_ARC_LEN * (1 - (P1.speed-MIN_SPEED)/(MAX_SPEED-MIN_SPEED));
+  }
+
+  /* ---------- flight loop ---------- */
+  var lastT = performance.now();
+  var camPos = new THREE.Vector3(0, 134, 26);
+  function frame(now){
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now-lastT)/1000 || 0.016); lastT = now;
+
+    /* input: fresh phone input wins, else keyboard */
+    var kb = keyboardInput(dt);
+    var useCtl = (now - ctl.last) < 4000;
+    var inP = useCtl ? ctl.pitch : kb.pitch;
+    var inR = useCtl ? ctl.roll : kb.roll;
+    if (useCtl && ctl.throttle!==null) P1.throttle = ctl.throttle;
+    P1.input.pitch = inP; P1.input.roll = inR;
+
+    /* flight model */
+    var targetSpeed = MIN_SPEED + P1.throttle*(MAX_SPEED-MIN_SPEED);
+    P1.speed = lerp(P1.speed, targetSpeed, 1-Math.pow(0.25, dt));       // smooth spool
+    P1.roll  = lerp(P1.roll,  inR * 1.05, 1-Math.pow(0.001, dt));        // bank up to ~60°
+    P1.pitch = lerp(P1.pitch, inP * 0.62, 1-Math.pow(0.001, dt));        // pitch up to ~35°
+    P1.heading += -Math.sin(P1.roll) * 0.95 * dt * (30/Math.max(P1.speed,18));
+    var climb = Math.sin(P1.pitch) * P1.speed;
+    P1.pos.x += Math.sin(P1.heading) * Math.cos(P1.pitch) * P1.speed * dt;
+    P1.pos.z += -Math.cos(P1.heading) * Math.cos(P1.pitch) * P1.speed * dt;
+    P1.pos.y += climb * dt;
+    if (P1.pos.y < FLOOR_Y){ P1.pos.y = lerp(P1.pos.y, FLOOR_Y, 1-Math.pow(0.01, dt)); P1.pitch = lerp(P1.pitch, 0, 0.6*dt*10); }
+    if (P1.pos.y > CEIL_Y){ P1.pos.y = lerp(P1.pos.y, CEIL_Y, 1-Math.pow(0.01, dt)); P1.pitch = lerp(P1.pitch, 0, 0.6*dt*10); }
+
+    /* plane mesh */
+    P1.mesh.position.copy(P1.pos);
+    P1.mesh.rotation.set(0,0,0);
+    P1.mesh.rotateY(P1.heading);
+    P1.mesh.rotateX(P1.pitch);
+    P1.mesh.rotateZ(P1.roll);
+    var prop = P1.mesh.getObjectByName('prop');
+    if (prop) prop.rotation.z += dt * (6 + P1.speed*0.9);
+
+    /* cloud deck follows (endless), puffs recycle around the plane */
+    deck.position.x = P1.pos.x; deck.position.z = P1.pos.z;
+    for (var i=0;i<puffs.length;i++){
+      var sp = puffs[i];
+      if (sp.position.x - P1.pos.x >  850) sp.position.x -= 1700;
+      if (sp.position.x - P1.pos.x < -850) sp.position.x += 1700;
+      if (sp.position.z - P1.pos.z >  850) sp.position.z -= 1700;
+      if (sp.position.z - P1.pos.z < -850) sp.position.z += 1700;
+    }
+
+    /* chase camera */
+    var back = new THREE.Vector3(0, 3.4, 11.5).applyEuler(new THREE.Euler(P1.pitch*0.55, P1.heading, 0, 'YXZ'));
+    var want = P1.pos.clone().add(back);
+    camPos.lerp(want, 1-Math.pow(0.0001, dt));
+    camera.position.copy(camPos);
+    var look = P1.pos.clone().add(new THREE.Vector3(0, 1.2, -14).applyEuler(new THREE.Euler(P1.pitch*0.7, P1.heading, 0, 'YXZ')));
+    camera.lookAt(look);
+    camera.rotation.z += P1.roll * 0.38;   // lean into the bank
+
+    drawRadar(now);
+    paintHud();
+    pushState(dt);
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+
+  window.addEventListener('resize', function(){
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+</script>
+</body>
+</html>

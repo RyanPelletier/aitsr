@@ -141,6 +141,10 @@
    payload JSON-encoded in dataJson; receivers unwrap it and ignore
    their own messages by the from field. (The earlier set()-a-state-doc
    scheme is denied by the rules — no phone could ever connect.)
+   Cost guards: listeners only read messages newer than attach time
+   (no full-history replay on reconnect), and the controller quantizes
+   tilt to 0.02 steps with a 10 Hz ceiling, so a steady hold sends
+   nothing but a 2s heartbeat.
    BroadcastChannel mirrors everything for same-browser tab testing. */
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
@@ -166,7 +170,9 @@ var Bus = {
         this.db = firebase.firestore();
         this.col = this.db.collection("games").doc(GAME_SLUG).collection("matches").doc(code).collection("messages");
         var self=this;
-        this.unsub = this.col.onSnapshot(function(snap){
+        // Cost guard: only listen from ~now on. Without the t bound, every
+        // attach/reconnect re-reads the match's ENTIRE message history.
+        this.unsub = this.col.where("t", ">", Date.now() - 5000).onSnapshot(function(snap){
           self.lastOk = true;
           snap.docChanges().forEach(function(ch){
             if(ch.type==="removed") return;
@@ -233,13 +239,17 @@ if (joinCode) {
   });
   function push(force){
     var now = Date.now();
-    var snap = JSON.stringify(cState);
-    if (!force && snap===lastSent && now-lastSendT<1500) return;
-    if (!force && now-lastSendT<85) return;                 // ~12 Hz ceiling on the state doc
+    // Cost guard: quantize to 0.02 steps before comparing, so sensor
+    // jitter while holding a steady tilt reads as "unchanged" and sends
+    // nothing. Ceiling 10 Hz while actually moving; 2s heartbeat at rest.
+    var payload = {kind:'input', pitch:+cState.pitch.toFixed(2), roll:+cState.roll.toFixed(2), throttle:+cState.throttle.toFixed(2)};
+    var snap = JSON.stringify(payload);
+    if (!force && snap===lastSent && now-lastSendT<2000) return;
+    if (!force && now-lastSendT<100) return;
     lastSent = snap; lastSendT = now;
-    Bus.send({kind:'input', pitch:+cState.pitch.toFixed(3), roll:+cState.roll.toFixed(3), throttle:+cState.throttle.toFixed(3)});
+    Bus.send(payload);
   }
-  setInterval(function(){ push(false); }, 85);
+  setInterval(function(){ push(false); }, 100);
   Bus.send({kind:'hello'});
 
   /* --- tilt (DeviceOrientation, one-tap iOS permission) --- */

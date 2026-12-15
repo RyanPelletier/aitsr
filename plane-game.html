@@ -290,7 +290,7 @@ if (joinCode) {
     else if (ang===270 || ang===-90){ a = -e.gamma; b = e.beta; }
     else { a = e.beta; b = e.gamma; }
     if (!haveBase){ baseA = a; baseB = b; haveBase = true; }
-    cState.pitch = clamp((a - baseA)/28, -1, 1);
+    cState.pitch = clamp((baseA - a)/28, -1, 1);   // inverted per Ryan's playtest (Dec 15)
     cState.roll  = clamp((b - baseB)/28, -1, 1);
     if (Math.abs(cState.pitch)<0.05) cState.pitch = 0;
     if (Math.abs(cState.roll)<0.05) cState.roll = 0;

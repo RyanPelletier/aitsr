@@ -61,14 +61,14 @@
   .overlay h2{margin:0;font-size:22px;letter-spacing:.06em;}
 
   /* ---------- phone controller ---------- */
-  #ctl{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2138,#12314f);}
+  #ctl{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;z-index:6;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2138,#12314f);}
   #ctlShield{padding:10px 14px 4px;}
   #ctlShield .shieldWrap{width:100%;}
-  #ctlMid{flex:1;display:flex;align-items:stretch;gap:10px;padding:10px 12px;}
-  .station{flex:1;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:6px 2px;overflow:hidden;}
+  #ctlMid{flex:1;min-height:0;display:flex;align-items:stretch;gap:10px;padding:8px 12px;}
+  .station{flex:1;min-height:0;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 2px;overflow:hidden;}
   /* weapon wheel: ring spins, center fire button, stops snap to top */
-  .wheelWrap{position:relative;width:min(158px,46vh);height:min(158px,46vh);flex:none;touch-action:none;}
+  .wheelWrap{position:relative;width:min(150px,44vh);width:min(150px,44dvh);height:min(150px,44vh);height:min(150px,44dvh);flex:none;touch-action:none;}
   .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--line);
     background:radial-gradient(circle,rgba(10,28,48,.25) 58%,rgba(10,28,48,.75) 100%);}
   .ring i{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:rgba(160,215,255,.5);}
@@ -108,11 +108,11 @@
   #thrHandle::before,#thrHandle::after{content:"";position:absolute;left:14px;right:14px;height:3px;border-radius:2px;background:rgba(220,245,255,.75);}
   #thrHandle::before{top:16px;} #thrHandle::after{bottom:16px;}
   #thrNum{font-size:22px;font-weight:800;min-height:26px;}
-  #ctlMsg{padding:4px 14px 8px;text-align:center;font-size:16px;font-weight:700;color:var(--ink);min-height:26px;}
-  #ctlDot{padding:0 14px 10px;text-align:center;font-size:13px;color:var(--muted);font-weight:700;letter-spacing:.08em;}
+  #ctlMsg{padding:2px 14px 4px;text-align:center;font-size:15px;font-weight:700;color:var(--ink);min-height:22px;}
+  #ctlDot{padding:0 14px 6px;text-align:center;font-size:12.5px;color:var(--muted);font-weight:700;letter-spacing:.08em;}
   #ctlDot .on{color:var(--good);}
-  #tiltBtn{align-self:center;margin-bottom:12px;}
-  #rotateOverlay{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  #tiltBtn{align-self:center;margin-bottom:8px;}
+  #rotateOverlay{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
     background:linear-gradient(180deg,#0d2138,#12314f);color:var(--ink);font-size:19px;font-weight:800;letter-spacing:.04em;text-align:center;padding:24px;}
   #rotateOverlay svg{width:92px;height:92px;}
   #rotateOverlay .rotPhone{animation:rotHint 1.8s ease-in-out infinite;transform-origin:50% 50%;}
@@ -287,6 +287,9 @@ var Bus = {
    Phase 1: flight core. Phase 2: weapons (wheel stations on the
    phone, host-simulated heat/ammo, tracers/rockets/flares). No
    enemies yet — rockets fly straight until Phase 3 targets exist.
+   Fix (Dec 16): phone console sized with 100dvh + min-height:0 flex
+   so the whole console fits the visible screen under Safari's bars
+   (bottom rows were cut off in the in-app browser).
    ================================================================ */
 var $ = function(id){ return document.getElementById(id); };
 var clamp = function(v,a,b){ return Math.max(a, Math.min(b, v)); };

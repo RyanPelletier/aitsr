@@ -66,8 +66,16 @@
 
   /* ---------- phone controller ---------- */
   #ctl{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;z-index:6;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2138,#12314f);}
-  #ctlShield{padding:10px 14px 4px;}
-  #ctlShield .shieldWrap{width:100%;}
+  /* LOCK counter-rotation (iOS fallback): #ctl is laid out at swapped
+     dimensions and rotated back to landscape inside a portrait viewport.
+     The rotate angle itself is set inline by applyCounterRot — its sign
+     follows the locked landscape side (90 vs 270). */
+  #ctl.counterRot{left:50%;top:50%;right:auto;width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:center;}
+  #ctlShield{padding:10px 14px 4px;display:flex;align-items:center;gap:10px;}
+  #ctlShield .shieldWrap{flex:1;width:auto;}
+  #lockBtn{flex:none;cursor:pointer;border:1px solid var(--line);background:rgba(8,20,36,.6);color:var(--muted);
+    border-radius:9px;padding:5px 11px;font-size:11.5px;font-weight:800;letter-spacing:.12em;font-family:inherit;}
+  #lockBtn.on{background:var(--accent);border-color:var(--accent);color:#06121f;}
   #ctlMid{flex:1;min-height:0;display:flex;align-items:stretch;gap:10px;padding:8px 12px;}
   .station{flex:1;min-height:0;border:1.5px dashed rgba(140,200,255,.25);border-radius:16px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 2px;overflow:hidden;}
@@ -184,7 +192,7 @@
 
 <!-- ================= PHONE CONTROLLER ================= -->
 <div id="ctl" class="hidden">
-  <div id="ctlShield"><div class="shieldWrap"><div class="shieldBar"><div class="shieldFill" id="ctlShieldFill"></div></div></div></div>
+  <div id="ctlShield"><div class="shieldWrap"><div class="shieldBar"><div class="shieldFill" id="ctlShieldFill"></div></div></div><button id="lockBtn" type="button">LOCK</button></div>
   <div id="ctlMid">
     <div class="station" id="stationL"></div>
     <div id="thrWrap">
@@ -307,6 +315,12 @@ var Bus = {
    Fix (Dec 16): phone console sized with 100dvh + min-height:0 flex
    so the whole console fits the visible screen under Safari's bars
    (bottom rows were cut off in the in-app browser).
+   Playtest fixes (Dec 16, later): enemy gun damage 2 -> 3 per hit.
+   Phone LOCK button freezes the console in landscape: real
+   screen.orientation.lock where the platform offers it, CSS
+   counter-rotation fallback on iOS (rotate overlay suppressed,
+   tilt frame held at the locked landscape angle, no recalibration
+   while locked, throttle drag remapped to clientX in that state).
    ================================================================ */
 var $ = function(id){ return document.getElementById(id); };
 var clamp = function(v,a,b){ return Math.max(a, Math.min(b, v)); };
@@ -475,12 +489,41 @@ if (joinCode) {
   }
   var stations = { L: buildStation($('stationL'), 'L'), R: buildStation($('stationR'), 'R') };
 
-  /* --- landscape required: the console only works sideways --- */
+  /* --- landscape required: the console only works sideways ---
+     LOCK (Ryan's playtest, Dec 16): a hard tilt mid-turn can flip iOS
+     back to portrait and break the console. With LOCK on we first try
+     the standard screen.orientation.lock (below, in the button wiring);
+     iOS Safari has no such API, so there LOCK counter-rotates #ctl if
+     the OS flips to portrait: the rotate overlay never shows, the tilt
+     frame stays frozen at the locked landscape angle (onTilt), and no
+     recalibration happens while locked. LOCK off = original behavior. */
   var landscapeOK = false;
+  var lockOn = false, lockAngle = 90, counterRot = false, fsByLock = false;
+  function currentAngle(){
+    var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+    return ((a % 360) + 360) % 360;
+  }
+  function applyCounterRot(on){
+    counterRot = on;
+    var ctlEl = $('ctl');
+    ctlEl.classList.toggle('counterRot', on);
+    ctlEl.style.transform = on ? 'translate(-50%,-50%) rotate(' + (lockAngle===90 ? 90 : -90) + 'deg)' : '';
+  }
   function checkOrient(){
     var portrait = window.innerHeight > window.innerWidth;
     var was = landscapeOK;
     landscapeOK = !portrait;
+    if (landscapeOK){
+      var ca = currentAngle();
+      if (ca===90 || ca===270) lockAngle = ca;   // remember which landscape side he's holding
+    }
+    if (lockOn){
+      $('rotateOverlay').classList.add('hidden');   // never show while locked
+      applyCounterRot(portrait);
+      return;                                        // no tilt recalibration while locked
+    }
+    if (counterRot) applyCounterRot(false);
     $('rotateOverlay').classList.toggle('hidden', landscapeOK);
     if (landscapeOK && !was) haveBase = false;   // recalibrate tilt after a rotate
   }
@@ -491,10 +534,14 @@ if (joinCode) {
   /* --- tilt (DeviceOrientation, one-tap iOS permission) --- */
   function onTilt(e){
     if (e.beta===null || e.gamma===null) return;
-    var ang = (screen.orientation && screen.orientation.angle) || 0;
+    // While LOCK is on, hold the compensation at the locked landscape
+    // angle even if the OS flipped the viewport to portrait: beta/gamma
+    // are device-frame values, so the same swap/invert as the landscape
+    // he calibrated in keeps pitch pitch and roll roll, un-inverted.
+    var ang = lockOn ? lockAngle : currentAngle();
     var a, b;   // a = pitch axis reading, b = roll axis reading
     if (ang===90){ a = e.gamma; b = -e.beta; }
-    else if (ang===270 || ang===-90){ a = -e.gamma; b = e.beta; }
+    else if (ang===270){ a = -e.gamma; b = e.beta; }
     else { a = e.beta; b = e.gamma; }
     if (!haveBase){ baseA = a; baseB = b; haveBase = true; }
     cState.pitch = clamp((baseA - a)/28, -1, 1);   // inverted per Ryan's playtest (Dec 15)
@@ -509,7 +556,7 @@ if (joinCode) {
     window.addEventListener('deviceorientation', onTilt);
   }
   $('tiltBtn').addEventListener('click', function(){
-    if (!landscapeOK) return;   // rotate overlay is up; landscape first
+    if (!landscapeOK && !counterRot) return;   // rotate overlay is up; landscape first (counter-rotated LOCK counts as landscape)
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
       DeviceOrientationEvent.requestPermission().then(function(r){
         if (r==='granted') startTilt(); else msg.textContent = 'Tilt denied';
@@ -518,11 +565,55 @@ if (joinCode) {
     else msg.textContent = 'No tilt sensor';
   });
 
+  /* --- orientation LOCK toggle --- */
+  $('lockBtn').addEventListener('click', function(){
+    lockOn = !lockOn;
+    $('lockBtn').classList.toggle('on', lockOn);
+    if (lockOn){
+      // Standard route where offered: fullscreen first (Chrome requires
+      // it before a lock), then lock to the landscape side he's holding.
+      // Any rejection is swallowed — the CSS counter-rotation in
+      // checkOrient is the fallback and must never be broken by this.
+      try {
+        var doLock = function(){
+          try {
+            if (screen.orientation && screen.orientation.lock){
+              var lp = screen.orientation.lock(lockAngle===270 ? 'landscape-secondary' : 'landscape-primary');
+              if (lp && lp.catch) lp.catch(function(){});
+            }
+          } catch(e){}
+        };
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement){
+          fsByLock = true;
+          var fp = document.documentElement.requestFullscreen();
+          if (fp && fp.then) fp.then(doLock).catch(doLock); else doLock();
+        } else doLock();
+      } catch(e){}
+    } else {
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch(e){}
+      if (fsByLock){
+        fsByLock = false;
+        try {
+          if (document.fullscreenElement && document.exitFullscreen){
+            var xp = document.exitFullscreen();
+            if (xp && xp.catch) xp.catch(function(){});
+          }
+        } catch(e){}
+      }
+    }
+    checkOrient();
+  });
+
   /* --- throttle handle: drag up = faster, down = slower --- */
   var track = $('thrTrack'), dragging = false;
   function setThrottleFromEvent(e){
     var r = track.getBoundingClientRect();
-    cState.throttle = clamp(1 - (e.clientY - r.top)/r.height, 0, 1);
+    // Counter-rotated (LOCK on, OS flipped to portrait): the track's
+    // long axis runs along clientX in its bounding box, so read the
+    // drag there — sign follows the rotation direction.
+    var f = counterRot ? (lockAngle===90 ? (e.clientX - r.left)/r.width : 1 - (e.clientX - r.left)/r.width)
+                       : 1 - (e.clientY - r.top)/r.height;
+    cState.throttle = clamp(f, 0, 1);
     paintThrottle(); push(false);
   }
   function paintThrottle(){
@@ -1118,7 +1209,7 @@ else {
       t.life -= dt;
       t.m.position.addScaledVector(t.vel, dt);
       if (t.m.position.distanceToSquared(P1.pos) < 11){   // ~3.3u hit radius
-        damagePlayer(2);
+        damagePlayer(3);
         t.life = 0;
       }
       if (t.life <= 0) t.m.visible = false;

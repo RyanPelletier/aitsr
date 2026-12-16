@@ -40,9 +40,13 @@
   #weapL{left:22px;} #weapR{right:22px;}
   .weapPanel .wname{font-size:11.5px;min-height:14px;}
   .weapPanel .pips{font-size:11px;gap:10px;min-height:12px;}
-  /* lock indicator: empty placeholder until Phase 3 targets exist */
+  /* lock indicator: dashed idle; Phase 3 moves it onto the lock target */
   #lockBox{position:absolute;left:50%;top:50%;width:74px;height:74px;transform:translate(-50%,-50%);
     border:1.5px dashed rgba(217,242,255,.30);border-radius:8px;}
+  #lockBox.locking{border-style:solid;border-color:rgba(255,209,102,.85);}
+  #lockBox.locked{border-style:solid;border-color:#ff5d5d;box-shadow:0 0 16px rgba(255,80,80,.5);}
+  #lockBox.warn{border-style:solid;border-color:#ff4040;animation:lockWarn .3s steps(2,start) infinite;}
+  @keyframes lockWarn{50%{border-color:rgba(255,64,64,.1);box-shadow:none;}}
   #helpBtn{position:fixed;right:18px;top:14px;z-index:12;width:42px;height:42px;border-radius:50%;
     font-size:21px;font-weight:800;padding:0;}
   #hubLink{position:fixed;left:18px;bottom:18px;z-index:11;color:#dff2ff;text-decoration:none;font-size:14px;
@@ -163,8 +167,17 @@
       <h2>?</h2>
       <p><b>Phone:</b> scan the code, tap to allow tilt, tilt to steer. Drag the center handle up for speed, down to slow down.</p>
       <p><b>Weapons (phone):</b> drag a wheel around its fire button to pick a weapon — the stop at the top is live. Hold FIRE for the gatling (watch the heat: max heat means a cooldown), tap FIRE for rockets and flares. EMP is on the wheel but not armed yet.</p>
+      <p><b>Enemies:</b> dark red-banded planes hunt you in waves. Keep one in your nose cone with ROCKETS selected to lock on, then fire. When a missile tracks you, pop flares to shake it off. Your shield recharges after a quiet moment; your hull does not.</p>
       <p><b>Keyboard:</b> ↑ ↓ pitch &nbsp;·&nbsp; ← → roll &nbsp;·&nbsp; W / S throttle &nbsp;·&nbsp; Space gatling &nbsp;·&nbsp; F flares &nbsp;·&nbsp; R rockets</p>
       <button class="btn primary" id="helpClose">OK</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="overOverlay">
+    <div class="card">
+      <h2>GAME OVER</h2>
+      <p>Score <b id="finalScore">0</b> · Wave <b id="finalWave">1</b></p>
+      <button class="btn primary" id="restartBtn">FLY AGAIN</button>
     </div>
   </div>
 </div>
@@ -285,8 +298,12 @@ var Bus = {
    Host (default): Three.js r128, above-the-clouds map, chase cam.
    Controller (?join=CODE or ?c=CODE): tilt + throttle console.
    Phase 1: flight core. Phase 2: weapons (wheel stations on the
-   phone, host-simulated heat/ammo, tracers/rockets/flares). No
-   enemies yet — rockets fly straight until Phase 3 targets exist.
+   phone, host-simulated heat/ammo, tracers/rockets/flares).
+   Phase 3: dogfight — enemy waves with guns + tracking missiles
+   (flares decoy them), rocket lock-on + homing, shield regen,
+   score/waves, game over + restart. Gatling heat re-ruled Dec 16:
+   15s of continuous fire to overheat. Host also eases toward the
+   phone's tilt values so the 10 Hz quantized updates fly smooth.
    Fix (Dec 16): phone console sized with 100dvh + min-height:0 flex
    so the whole console fits the visible screen under Safari's bars
    (bottom rows were cut off in the in-app browser).
@@ -310,7 +327,10 @@ if (joinCode) {
       $('ctlShieldFill').style.width = clamp(d.shield||0,0,100) + '%';
       if (d.wL) renderStation(stations.L, d.wL);
       if (d.wR) renderStation(stations.R, d.wR);
-      if (tiltOn) msg.textContent = '✈';
+      if (typeof d.score === 'number')
+        $('ctlDot').innerHTML = '<span class="on">●</span> ' + joinCode + ' · ' + d.score + ' · W' + (d.wave||1);
+      if (d.gameOver) msg.textContent = 'GAME OVER';
+      else if (tiltOn) msg.textContent = d.missileWarning ? '⚠ MISSILE' : '✈';
     }
   });
   function push(force){
@@ -593,10 +613,10 @@ else {
   /* ---------- the plane: primitives only ----------
      Kept as one self-contained group per player so split-screen /
      a second player can reuse buildPlane() later. */
-  function buildPlane(){
+  function buildPlane(bodyHex, accHex){
     var g = new THREE.Group();
-    var bodyM = new THREE.MeshLambertMaterial({color:0xe8edf2});
-    var accM  = new THREE.MeshLambertMaterial({color:0xd8433a});
+    var bodyM = new THREE.MeshLambertMaterial({color: bodyHex===undefined ? 0xe8edf2 : bodyHex});
+    var accM  = new THREE.MeshLambertMaterial({color: accHex===undefined ? 0xd8433a : accHex});
     var darkM = new THREE.MeshLambertMaterial({color:0x22303c});
     var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.34, 5.6, 10), bodyM);
     fus.rotation.x = Math.PI/2; g.add(fus);
@@ -641,6 +661,7 @@ else {
 
   /* ---------- input: phone controller + keyboard fallback ---------- */
   var ctl = { pitch:0, roll:0, throttle:null, last:0, fireL:false, fireR:false, selL:'gat', selR:'gat' };
+  var ctlSmooth = { pitch:0, roll:0 };   // host-eased copy of the phone tilt (see frame())
   var keymap = {};
   window.addEventListener('keydown', function(e){
     keymap[e.code] = true;
@@ -672,8 +693,8 @@ else {
   }
   var started = false;
   function startRun(){
-    if (started) return; started = true;
-    $('startOverlay').classList.add('hidden');
+    if (!started){ started = true; $('startOverlay').classList.add('hidden'); return; }
+    if (gameOver){ resetRun(); $('overOverlay').classList.add('hidden'); }
   }
   $('soloBtn').addEventListener('click', startRun);
   Bus.init(code, 'host', function(d){
@@ -701,6 +722,7 @@ else {
   function pushState(dt){
     stateTimer -= dt; if (stateTimer > 0) return; stateTimer = 0.4;
     var payload = {kind:'state', shield:Math.round(P1.shield), hull:Math.round(P1.hull), speed:Math.round(P1.speed),
+                   score:score, wave:Math.max(wave,1), missileWarning:!!missileActive, gameOver:!!gameOver,
                    wL: sideState(P1.weap.L), wR: sideState(P1.weap.R)};
     var j = JSON.stringify(payload);
     if (j !== lastStateJson){ lastStateJson = j; Bus.send(payload); }
@@ -710,12 +732,12 @@ else {
   $('helpClose').addEventListener('click', function(){ $('helpOverlay').classList.add('hidden'); });
 
   /* ---------- weapons: host-simulated, pooled visuals ----------
-     Heat (Ryan's ruling): 10s continuous fire = heat 100; hitting 100
-     forces a 3s cooldown; releasing early at heat H starts a cooldown
-     of 3*(H/100)s. Heat drains to 0 across the cooldown; no firing
-     while cooling. Rockets: 4/side, +1 per 30s. Flares: 3/side, a
-     60s timer refills the side to full. Phase 2 rockets fly straight
-     (lock-on/homing arrive with Phase 3 targets). */
+     Heat (Ryan's ruling, revised Dec 16): 15s continuous fire = heat
+     100; hitting 100 forces a 3s cooldown; releasing early at heat H
+     starts a cooldown of 3*(H/100)s. Heat drains to 0 across the
+     cooldown; no firing while cooling. Rockets: 4/side, +1 per 30s.
+     Flares: 3/side, a 60s timer refills the side to full. Rockets fly
+     straight unless locked onto an enemy (Phase 3). */
   var _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler();
   function planeForward(out){
     _e.set(P1.pitch, P1.heading, 0, 'YXZ');
@@ -767,7 +789,7 @@ else {
       var rt = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 8), rTip);
       rt.rotation.x = -Math.PI/2; rt.position.z = -1.1; rg.add(rt);
       rg.visible = false; scene.add(rg);
-      rocketPool.push({m:rg, vel:new THREE.Vector3(), life:0, smokeAcc:0});
+      rocketPool.push({m:rg, vel:new THREE.Vector3(), life:0, smokeAcc:0, target:null});
     }
   }
   var smokePool = [];
@@ -790,6 +812,7 @@ else {
     p.s.visible = true; p.life = p.max = 0.3;
   }
   function fireRocket(side){
+    if (gameOver) return;
     var s = P1.weap[side]; if (!s || s.rockets <= 0) return;
     s.rockets--;
     for (var i=0;i<rocketPool.length;i++){
@@ -800,6 +823,7 @@ else {
       planeForward(r.vel).multiplyScalar(P1.speed + 55);
       r.m.quaternion.copy(P1.mesh.quaternion);
       r.m.visible = true; r.life = 4; r.smokeAcc = 0;
+      r.target = lockedTarget(side);   // Phase 3: homing when locked, else straight
       return;
     }
   }
@@ -812,6 +836,7 @@ else {
   }
   var flareIdx = 0;
   function fireFlare(side){
+    if (gameOver) return;
     var s = P1.weap[side]; if (!s || s.flares <= 0) return;
     s.flares--;
     _v1.set(side==='L' ? -1.2 : 1.2, -0.3, 1.6);
@@ -826,6 +851,11 @@ else {
       f.vel.z += (Math.random()-0.5)*6;
       f.s.scale.set(1.1, 1.1, 1);
       f.s.visible = true; f.life = f.max = 1.5 + Math.random()*0.5;
+    }
+    /* Phase 3: the flare burst decoys any missile tracking the player */
+    for (var mi2=0; mi2<eMissiles.length; mi2++){
+      var mm = eMissiles[mi2];
+      if (mm.life > 0 && !mm.decoy){ mm.decoy = true; mm.decoyPos.copy(_v1); }
     }
   }
   /* visible rockets under the wings: 2 per side, hide as ammo is spent */
@@ -854,7 +884,7 @@ else {
     s.sel = s._selInput || s.sel;
     var firing = firingIn && s.sel==='gat' && !s.cooling;
     if (firing){
-      s.heat += dt * 10;                       // 10s of fire = max heat
+      s.heat += dt * (100/15);                 // 15s of continuous fire = max heat (Ryan, Dec 16)
       if (s.heat >= 100){ s.heat = 100; startCooldown(s); firing = false; }
     } else if (s.firing && !firingIn && s.heat > 0 && !s.cooling){
       startCooldown(s);                        // released early: proportional cooldown
@@ -900,6 +930,16 @@ else {
       var t = tracerPool[i]; if (t.life <= 0) continue;
       t.life -= dt;
       t.m.position.addScaledVector(t.vel, dt);
+      /* Phase 3: tracers are lethal — ~8 hits down an enemy */
+      if (t.life > 0){
+        for (var ei=enemies.length-1; ei>=0; ei--){
+          if (t.m.position.distanceToSquared(enemies[ei].pos) < 20){
+            hitEnemy(enemies[ei]);
+            t.life = 0; t.m.visible = false;
+            break;
+          }
+        }
+      }
       if (t.life <= 0) t.m.visible = false;
     }
     for (i=0;i<rocketPool.length;i++){
@@ -907,6 +947,25 @@ else {
       r.life -= dt;
       r.vel.multiplyScalar(1 + dt*0.7);        // rockets accelerate away
       r.m.position.addScaledVector(r.vel, dt);
+      /* Phase 3: a locked rocket homes; an unlocked one flies straight */
+      if (r.target){
+        if (r.target.dead || enemies.indexOf(r.target) < 0){ r.target = null; }
+        else {
+          var rspd = r.vel.length();
+          _v3.copy(r.target.pos).sub(r.m.position).normalize().multiplyScalar(rspd);
+          r.vel.lerp(_v3, 1 - Math.pow(0.005, dt));
+          var rh = Math.atan2(r.vel.x, -r.vel.z);
+          var rp = Math.asin(clamp(r.vel.y/Math.max(rspd, 0.001), -1, 1));
+          r.m.rotation.set(0,0,0); r.m.rotateY(rh); r.m.rotateX(rp);
+          if (r.m.position.distanceToSquared(r.target.pos) < 25){
+            killEnemy(r.target);
+            r.target = null;
+            flashBurst(r.m.position, true);
+            r.life = 0; r.m.visible = false;
+            continue;
+          }
+        }
+      }
       r.smokeAcc += dt;
       while (r.smokeAcc > 0.03){ r.smokeAcc -= 0.03; spawnSmoke(r.m.position, 1.6 + Math.random()*1.4); }
       if (r.m.position.y <= 3){ flashBurst(r.m.position, true); r.life = 0; }
@@ -931,7 +990,328 @@ else {
     wingRockets.R.forEach(function(m, ix){ m.visible = P1.weap.R.rockets > ix; });
   }
 
-  /* ---------- HUD: radar (frame + sweep, no enemies in phase 1) ---------- */
+  /* ---------- Phase 3: dogfight ----------
+     Enemy planes hunt in waves (wave n = min(2+n, 6) planes). Guns:
+     bursts while the player sits in the enemy's nose cone, spread wide
+     at range and tight up close; hits take shield first, then hull.
+     Shield regens at 12/s starting 3s after the last hit; hull never
+     regens. Missiles: an enemy occasionally launches a tracker; a
+     flare burst decoys it. Rockets lock after 0.75s in the nose cone
+     and home; unlocked rockets fly straight as before. */
+  var enemies = [];
+  var score = 0, wave = 0, wavePause = 2.0, gameOver = false;
+  var clockT = 0, lastDamageT = -99, missileActive = false;
+  var _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+  var lockState = { L:{target:null, prog:0}, R:{target:null, prog:0} };
+
+  function wrapAngle(a){ while (a > Math.PI) a -= Math.PI*2; while (a < -Math.PI) a += Math.PI*2; return a; }
+  function turnToward(cur, target, maxStep){
+    var d = wrapAngle(target - cur);
+    return cur + clamp(d, -maxStep, maxStep);
+  }
+  function spawnEnemy(){
+    var mesh = buildPlane(0x39424e, 0x8e2323);   // dark slate + deep red bands
+    scene.add(mesh);
+    var dist = 600 + Math.random()*300;
+    var ang = P1.heading + (Math.random()-0.5)*1.1;
+    var pos = new THREE.Vector3(
+      P1.pos.x + Math.sin(ang)*dist + (Math.random()-0.5)*160,
+      clamp(P1.pos.y + (Math.random()-0.5)*90, FLOOR_Y+10, CEIL_Y-12),
+      P1.pos.z - Math.cos(ang)*dist + (Math.random()-0.5)*160);
+    var e = { mesh:mesh, pos:pos, heading:0, pitch:0, roll:0,
+              speed:36 + Math.random()*8, hp:8,
+              state:'pursue', breakT:6 + Math.random()*6, breakDir:1,
+              burstT:1 + Math.random()*1.5, burstLeft:0, shotAcc:0,
+              mslCd:5 + Math.random()*6, dead:false };
+    e.heading = Math.atan2(P1.pos.x - pos.x, -(P1.pos.z - pos.z));
+    mesh.position.copy(pos);
+    enemies.push(e);
+  }
+  function spawnWave(n){
+    wave = n;
+    var count = Math.min(2 + n, 6);
+    for (var i=0;i<count;i++) spawnEnemy();
+  }
+  function removeEnemyAt(i){
+    scene.remove(enemies[i].mesh);
+    enemies.splice(i, 1);
+  }
+  function killEnemy(e){
+    if (e.dead) return;
+    e.dead = true;
+    flashBurst(e.pos, true);
+    spawnSmoke(e.pos, 5.5);
+    var ix = enemies.indexOf(e);
+    if (ix >= 0) removeEnemyAt(ix);
+    score += 1;
+    ['L','R'].forEach(function(k){
+      if (lockState[k].target === e){ lockState[k].target = null; lockState[k].prog = 0; }
+    });
+  }
+  function hitEnemy(e){
+    if (e.dead) return;
+    e.hp -= 1;
+    if (e.hp <= 0) killEnemy(e);
+    else flashBurst(e.pos, false);
+  }
+  function damagePlayer(amount){
+    if (gameOver) return;
+    lastDamageT = clockT;
+    var absorbed = Math.min(P1.shield, amount);
+    P1.shield -= absorbed;
+    var rest = amount - absorbed;
+    if (rest > 0) P1.hull -= rest;
+    if (P1.hull <= 0){ P1.hull = 0; endRun(); }
+  }
+  function endRun(){
+    if (gameOver) return;
+    gameOver = true;
+    flashBurst(P1.pos, true);
+    $('finalScore').textContent = score;
+    $('finalWave').textContent = Math.max(wave, 1);
+    $('overOverlay').classList.remove('hidden');
+  }
+  function resetRun(){
+    for (var i=0;i<enemies.length;i++) scene.remove(enemies[i].mesh);
+    enemies.length = 0;
+    var j;
+    for (j=0;j<eMissiles.length;j++){ eMissiles[j].life = 0; eMissiles[j].m.visible = false; }
+    for (j=0;j<eTracerPool.length;j++){ eTracerPool[j].life = 0; eTracerPool[j].m.visible = false; }
+    score = 0; wave = 0; wavePause = 1.5; gameOver = false;
+    lastDamageT = -99; missileActive = false;
+    P1.shield = 100; P1.hull = 100;
+    P1.pos.set(0, 130, 0); P1.heading = 0; P1.pitch = 0; P1.roll = 0; P1.speed = 30;
+    P1.weap.L = makeSide(); P1.weap.R = makeSide();
+    lockState.L.target = null; lockState.L.prog = 0;
+    lockState.R.target = null; lockState.R.prog = 0;
+    lastStateJson = '';   // force a fresh state push after restart
+  }
+  $('restartBtn').addEventListener('click', startRun);
+
+  /* enemy tracers: pooled streaks, warm color */
+  var eTracerPool = [], eTracerIdx = 0;
+  {
+    var etGeo = new THREE.BoxGeometry(0.09, 0.09, 3.2);
+    var etMat = new THREE.MeshBasicMaterial({color:0xff8a6b});
+    for (var eti=0; eti<40; eti++){
+      var etm = new THREE.Mesh(etGeo, etMat);
+      etm.visible = false; scene.add(etm);
+      eTracerPool.push({m:etm, vel:new THREE.Vector3(), life:0});
+    }
+  }
+  function fireEnemyTracer(e, dist){
+    var t = eTracerPool[eTracerIdx]; eTracerIdx = (eTracerIdx+1) % eTracerPool.length;
+    t.m.position.copy(e.pos);
+    _v3.copy(P1.pos).sub(e.pos).normalize();
+    var spread = 1.5 + 11 * clamp((dist-30)/200, 0, 1);   // tight up close, wild at range
+    t.vel.copy(_v3).multiplyScalar(300);
+    t.vel.x += (Math.random()-0.5)*2*spread;
+    t.vel.y += (Math.random()-0.5)*2*spread;
+    t.vel.z += (Math.random()-0.5)*2*spread;
+    t.m.rotation.set(0,0,0);
+    t.m.rotateY(e.heading); t.m.rotateX(e.pitch);
+    t.m.visible = true; t.life = 1.1;
+  }
+  function updateETracers(dt){
+    for (var i=0;i<eTracerPool.length;i++){
+      var t = eTracerPool[i]; if (t.life <= 0) continue;
+      t.life -= dt;
+      t.m.position.addScaledVector(t.vel, dt);
+      if (t.m.position.distanceToSquared(P1.pos) < 11){   // ~3.3u hit radius
+        damagePlayer(2);
+        t.life = 0;
+      }
+      if (t.life <= 0) t.m.visible = false;
+    }
+  }
+
+  /* enemy missiles: pooled trackers, decoyed by flares */
+  var eMissiles = [];
+  {
+    var mBodyM = new THREE.MeshLambertMaterial({color:0x59636e});
+    var mTipM  = new THREE.MeshLambertMaterial({color:0xff4040});
+    for (var mi=0; mi<4; mi++){
+      var mg = new THREE.Group();
+      var mb = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.6, 8), mBodyM);
+      mb.rotation.x = Math.PI/2; mg.add(mb);
+      var mt = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 8), mTipM);
+      mt.rotation.x = -Math.PI/2; mt.position.z = -1.05; mg.add(mt);
+      mg.visible = false; scene.add(mg);
+      eMissiles.push({m:mg, vel:new THREE.Vector3(), life:0, smokeAcc:0, decoy:false, decoyPos:new THREE.Vector3()});
+    }
+  }
+  function launchMissile(e){
+    for (var i=0;i<eMissiles.length;i++){
+      var m = eMissiles[i]; if (m.life > 0) continue;
+      m.m.position.copy(e.pos);
+      m.vel.set(Math.sin(e.heading)*Math.cos(e.pitch), Math.sin(e.pitch), -Math.cos(e.heading)*Math.cos(e.pitch)).multiplyScalar(e.speed + 25);
+      m.life = 9; m.smokeAcc = 0; m.decoy = false;
+      m.m.visible = true;
+      return;
+    }
+  }
+  function updateEMissiles(dt){
+    missileActive = false;
+    for (var i=0;i<eMissiles.length;i++){
+      var m = eMissiles[i]; if (m.life <= 0) continue;
+      m.life -= dt;
+      var spd = Math.min(m.vel.length() + 50*dt, 122);
+      var tgt = m.decoy ? m.decoyPos : P1.pos;
+      _v4.copy(tgt).sub(m.m.position);
+      var d = _v4.length();
+      _v4.normalize().multiplyScalar(Math.max(spd, 1));
+      m.vel.lerp(_v4, 1 - Math.pow(0.01, dt));
+      m.m.position.addScaledVector(m.vel, dt);
+      var vh = Math.atan2(m.vel.x, -m.vel.z);
+      var vp = Math.asin(clamp(m.vel.y / Math.max(m.vel.length(), 0.001), -1, 1));
+      m.m.rotation.set(0,0,0); m.m.rotateY(vh); m.m.rotateX(vp);
+      m.smokeAcc += dt;
+      while (m.smokeAcc > 0.04){ m.smokeAcc -= 0.04; spawnSmoke(m.m.position, 1.3 + Math.random()); }
+      if (!m.decoy){
+        missileActive = true;
+        if (d < 4.5){ damagePlayer(25); flashBurst(m.m.position, true); m.life = 0; }
+      } else if (d < 5){
+        flashBurst(m.m.position, false); m.life = 0;
+      }
+      if (m.life <= 0 || m.m.position.y <= 2){ m.m.visible = false; m.life = 0; m.decoy = false; }
+    }
+  }
+
+  function updateEnemies(dt){
+    if (!gameOver && enemies.length === 0){
+      wavePause -= dt;
+      if (wavePause <= 0){ spawnWave(wave + 1); wavePause = 3; }
+    }
+    for (var i=enemies.length-1; i>=0; i--){
+      var e = enemies[i];
+      _v1.copy(P1.pos).sub(e.pos);              // vector to the player
+      var dist = _v1.length();
+      var hd = Math.atan2(_v1.x, -_v1.z);
+      var pd = clamp(Math.asin(clamp(_v1.y/Math.max(dist,1), -1, 1)), -0.5, 0.5);
+      var diff = wrapAngle(hd - e.heading);
+      /* nose-cone factor: 1 = player dead ahead of this enemy */
+      var efx = Math.sin(e.heading)*Math.cos(e.pitch), efy = Math.sin(e.pitch), efz = -Math.cos(e.heading)*Math.cos(e.pitch);
+      var fdot = dist > 0.001 ? (efx*_v1.x + efy*_v1.y + efz*_v1.z)/dist : 0;
+      if (e.state === 'pursue'){
+        e.heading = turnToward(e.heading, hd, 0.95*dt);
+        e.pitch = lerp(e.pitch, pd, 1-Math.pow(0.01, dt));
+        e.speed = lerp(e.speed, 62, 1-Math.pow(0.05, dt));
+        e.breakT -= dt;
+        if (dist < 55 || e.breakT <= 0){ e.state = 'break'; e.breakT = 2.2 + Math.random()*1.4; e.breakDir = Math.random() < 0.5 ? -1 : 1; }
+      } else {   /* break off, climb away, then re-approach */
+        e.heading = turnToward(e.heading, hd + e.breakDir*2.2, 1.3*dt);
+        e.pitch = lerp(e.pitch, 0.26, 1-Math.pow(0.01, dt));
+        e.speed = lerp(e.speed, 68, 1-Math.pow(0.05, dt));
+        e.breakT -= dt;
+        if (e.breakT <= 0){ if (dist > 130){ e.state = 'pursue'; e.breakT = 7 + Math.random()*6; } else e.breakT = 0.5; }
+      }
+      e.roll = lerp(e.roll, clamp(-diff*1.4, -1.0, 1.0), 1-Math.pow(0.005, dt));
+      e.pos.x += Math.sin(e.heading)*Math.cos(e.pitch)*e.speed*dt;
+      e.pos.z += -Math.cos(e.heading)*Math.cos(e.pitch)*e.speed*dt;
+      e.pos.y += Math.sin(e.pitch)*e.speed*dt;
+      e.pos.y = clamp(e.pos.y, FLOOR_Y+4, CEIL_Y);
+      e.mesh.position.copy(e.pos);
+      e.mesh.rotation.set(0,0,0);
+      e.mesh.rotateY(e.heading);
+      e.mesh.rotateX(e.pitch);
+      e.mesh.rotateZ(e.roll);
+      var prop = e.mesh.getObjectByName('prop');
+      if (prop) prop.rotation.z += dt*42;
+      if (!gameOver){
+        /* guns: bursts while the player is in the nose cone and in range */
+        e.burstT -= dt;
+        if (e.state === 'pursue' && e.burstLeft <= 0 && e.burstT <= 0 && dist < 230 && dist > 25 && fdot > 0.965){
+          e.burstLeft = 6 + Math.floor(Math.random()*5);
+          e.burstT = 1.1 + Math.random()*1.3;
+        }
+        if (e.burstLeft > 0){
+          if (dist > 280) e.burstLeft = 0;
+          else {
+            e.shotAcc += dt;
+            while (e.shotAcc > 0.09 && e.burstLeft > 0){
+              e.shotAcc -= 0.09; e.burstLeft--;
+              fireEnemyTracer(e, dist);
+            }
+          }
+        }
+        /* missiles: about one per approach, long cooldown */
+        e.mslCd -= dt;
+        if (e.state === 'pursue' && e.mslCd <= 0 && dist > 130 && dist < 520 && fdot > 0.5){
+          launchMissile(e);
+          e.mslCd = 14 + Math.random()*10;
+        }
+      }
+      if (dist > 2600) removeEnemyAt(i);
+    }
+  }
+
+  /* ---------- rocket lock-on ---------- */
+  function bestLockTarget(){
+    planeForward(_v3);
+    var best = null, bestDot = 0.86;      // ~30° cone, within 520u
+    for (var i=0;i<enemies.length;i++){
+      var e = enemies[i];
+      _v4.copy(e.pos).sub(P1.pos);
+      var d = _v4.length();
+      if (d > 520 || d < 12) continue;
+      var dot = _v4.normalize().dot(_v3);
+      if (dot > bestDot){ bestDot = dot; best = e; }
+    }
+    return best;
+  }
+  function updateLock(sideKey, dt){
+    var ls = lockState[sideKey];
+    if (P1.weap[sideKey].sel !== 'rock' || gameOver){ ls.target = null; ls.prog = 0; return; }
+    var t = bestLockTarget();
+    if (!t || t.dead){ ls.target = null; ls.prog = 0; return; }
+    if (ls.target !== t){ ls.target = t; ls.prog = 0; }
+    ls.prog = Math.min(1, ls.prog + dt/0.75);
+  }
+  function lockedTarget(sideKey){
+    var ls = lockState[sideKey];
+    return (ls && ls.prog >= 1 && ls.target && !ls.target.dead) ? ls.target : null;
+  }
+  function paintLock(){
+    var lb = $('lockBox');
+    var t = null, prog = 0, locked = false;
+    ['L','R'].forEach(function(k){
+      var ls = lockState[k];
+      if (ls.target && !ls.target.dead){
+        if (ls.prog >= 1){ t = ls.target; prog = 1; locked = true; }
+        else if (!locked && ls.prog > prog){ t = ls.target; prog = ls.prog; }
+      }
+    });
+    var placed = false;
+    if (t){
+      _v3.copy(t.pos).project(camera);
+      if (_v3.z < 1){
+        lb.style.left = ((_v3.x*0.5 + 0.5)*innerWidth) + 'px';
+        lb.style.top = ((-_v3.y*0.5 + 0.5)*innerHeight) + 'px';
+        var sz = locked ? 56 : Math.round(76 - prog*20);   // box closes in as lock builds
+        lb.style.width = sz + 'px'; lb.style.height = sz + 'px';
+        placed = true;
+      }
+    }
+    if (!placed){
+      lb.style.left = '50%'; lb.style.top = '50%';
+      lb.style.width = '74px'; lb.style.height = '74px';
+    }
+    lb.classList.toggle('locking', placed && !locked);
+    lb.classList.toggle('locked', placed && locked);
+    lb.classList.toggle('warn', missileActive);
+  }
+  function updateDogfight(dt){
+    clockT += dt;
+    updateEnemies(dt);
+    updateETracers(dt);
+    updateEMissiles(dt);
+    updateLock('L', dt);
+    updateLock('R', dt);
+    if (!gameOver && P1.shield < 100 && clockT - lastDamageT > 3)
+      P1.shield = Math.min(100, P1.shield + 12*dt);
+  }
+
+  /* ---------- HUD: radar (frame + sweep; Phase 3 adds enemy blips) ---------- */
   var radarCtx = $('radar').getContext('2d');
   function drawRadar(now){
     var x = radarCtx, S = 150, C = S/2;
@@ -947,6 +1327,16 @@ else {
     x.fillStyle = 'rgba(110,255,180,.13)'; x.fill();
     x.beginPath(); x.moveTo(C,C); x.lineTo(C+Math.cos(a)*(C-4), C+Math.sin(a)*(C-4));
     x.strokeStyle = 'rgba(140,255,200,.9)'; x.lineWidth = 2; x.stroke();
+    /* Phase 3: enemy blips, player-relative (forward = up), 800u ring */
+    var cs = Math.cos(P1.heading), sn = Math.sin(P1.heading);
+    x.fillStyle = '#ff6b5e';
+    for (var bi=0; bi<enemies.length; bi++){
+      var dx = enemies[bi].pos.x - P1.pos.x, dz = enemies[bi].pos.z - P1.pos.z;
+      var px = (dx*cs + dz*sn)/800, py = (dx*sn - dz*cs)/800;
+      var pl = Math.sqrt(px*px + py*py);
+      if (pl > 0.95){ px *= 0.95/pl; py *= 0.95/pl; }
+      x.beginPath(); x.arc(C + px*(C-4), C - py*(C-4), 2.6, 0, Math.PI*2); x.fill();
+    }
     x.beginPath(); x.arc(C, C, 3.4, 0, Math.PI*2);
     x.fillStyle = '#dff2ff'; x.fill();
   }
@@ -967,6 +1357,7 @@ else {
     $('speedArcFill').style.strokeDashoffset = SPEED_ARC_LEN * (1 - (P1.speed-MIN_SPEED)/(MAX_SPEED-MIN_SPEED));
     paintWeapPanel('L', P1.weap.L);
     paintWeapPanel('R', P1.weap.R);
+    paintLock();
   }
 
   /* ---------- flight loop ---------- */
@@ -979,8 +1370,16 @@ else {
     /* input: fresh phone input wins, else keyboard */
     var kb = keyboardInput(dt);
     var useCtl = (now - ctl.last) < 4000;
-    var inP = useCtl ? ctl.pitch : kb.pitch;
-    var inR = useCtl ? ctl.roll : kb.roll;
+    /* Host-side tilt smoothing (Dec 16 playtest: steering felt jumpy).
+       The phone's quantized values arrive at ~10 Hz in steps; ease the
+       host's copy toward them with a frame-rate-independent factor so
+       the steps render as continuous motion. The phone's send rate and
+       quantization are unchanged, so the cost guards are untouched. */
+    var smK = 1 - Math.pow(0.00001, dt);
+    ctlSmooth.pitch = lerp(ctlSmooth.pitch, ctl.pitch, smK);
+    ctlSmooth.roll  = lerp(ctlSmooth.roll,  ctl.roll,  smK);
+    var inP = useCtl ? ctlSmooth.pitch : kb.pitch;
+    var inR = useCtl ? ctlSmooth.roll : kb.roll;
     if (useCtl && ctl.throttle!==null) P1.throttle = ctl.throttle;
     P1.input.pitch = inP; P1.input.roll = inR;
 
@@ -1025,8 +1424,12 @@ else {
     camera.lookAt(look);
     camera.rotation.z += P1.roll * 0.38;   // lean into the bank
 
-    /* weapons: phone fire state wins while the phone is live, else Space */
-    updateWeapons(dt, useCtl ? ctl.fireL : !!keymap.Space, useCtl ? ctl.fireR : !!keymap.Space);
+    /* weapons: phone fire state wins while the phone is live, else Space;
+       all weapon input is dead once the run is over (Phase 3) */
+    var fireL = !gameOver && (useCtl ? ctl.fireL : !!keymap.Space);
+    var fireR = !gameOver && (useCtl ? ctl.fireR : !!keymap.Space);
+    updateWeapons(dt, fireL, fireR);
+    if (started) updateDogfight(dt);
 
     drawRadar(now);
     paintHud();

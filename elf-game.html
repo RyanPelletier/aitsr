@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mushroom Elf</title>
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#0a1410; height:100%;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---------- HUD: pure state only (Ryan's rule) ---------- */
+  #hud {
+    position:fixed; top:14px; left:16px; z-index:10; pointer-events:none;
+    color:#fff; text-shadow:0 1px 6px rgba(0,0,0,.75);
+    display:flex; align-items:center; gap:8px; user-select:none;
+  }
+  #hud .shroom { width:20px; height:20px; flex:0 0 auto; filter:drop-shadow(0 1px 4px rgba(0,0,0,.7)); }
+  #hudCount { font-size:22px; font-weight:600; letter-spacing:.5px; line-height:1; }
+  #hudTotal { font-size:14px; opacity:.75; font-weight:500; }
+
+  #pickupLabel {
+    position:fixed; left:50%; bottom:16%; transform:translateX(-50%);
+    z-index:10; pointer-events:none; color:#fff; text-align:center;
+    font-size:26px; font-weight:600; letter-spacing:.4px;
+    text-shadow:0 2px 10px rgba(0,0,0,.8);
+    opacity:0; transition:opacity .35s ease; user-select:none;
+  }
+  #pickupLabel small { display:block; font-size:13px; font-weight:500; opacity:.8; letter-spacing:2px; text-transform:uppercase; margin-bottom:2px;}
+
+  /* ---------- Help ("?" — all instructions live behind this) ---------- */
+  #helpBtn {
+    position:fixed; right:16px; bottom:16px; z-index:20;
+    width:40px; height:40px; border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.55); background:rgba(10,20,14,.45);
+    color:#fff; font-size:20px; font-weight:600; cursor:pointer;
+    backdrop-filter: blur(4px); line-height:1; padding:0;
+  }
+  #helpBtn:hover { background:rgba(30,50,36,.65); }
+  #helpOverlay {
+    position:fixed; inset:0; z-index:30; display:none;
+    background:rgba(5,10,7,.55); backdrop-filter: blur(3px);
+    align-items:center; justify-content:center; cursor:pointer;
+  }
+  #helpOverlay.open { display:flex; }
+  #helpCard {
+    background:rgba(14,24,17,.92); border:1px solid rgba(255,255,255,.18);
+    border-radius:14px; padding:26px 34px; color:#eef5ee; max-width:340px;
+    box-shadow:0 12px 40px rgba(0,0,0,.5); cursor:default;
+  }
+  #helpCard h2 { margin:0 0 14px; font-size:19px; font-weight:600; letter-spacing:.3px; }
+  #helpCard table { border-collapse:collapse; width:100%; }
+  #helpCard td { padding:5px 0; font-size:15px; vertical-align:top; }
+  #helpCard td.k { font-weight:700; white-space:nowrap; padding-right:16px; color:#ffe9a8; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <svg class="shroom" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3C6.5 3 2.6 7.2 2.2 11.4c-.1.9.6 1.6 1.5 1.6h16.6c.9 0 1.6-.7 1.5-1.6C21.4 7.2 17.5 3 12 3Z" fill="#e2543e"/>
+    <circle cx="8" cy="8.2" r="1.5" fill="#fff" opacity=".9"/>
+    <circle cx="15.5" cy="6.8" r="1.1" fill="#fff" opacity=".9"/>
+    <circle cx="17.5" cy="10.4" r=".9" fill="#fff" opacity=".85"/>
+    <path d="M9.6 13h4.8l.7 6.1c.1 1-.6 1.9-1.6 1.9h-3c-1 0-1.7-.9-1.6-1.9L9.6 13Z" fill="#f5eeda"/>
+  </svg>
+  <span id="hudCount">0</span><span id="hudTotal">/ 12</span>
+</div>
+
+<div id="pickupLabel"></div>
+
+<button id="helpBtn" aria-label="Help">?</button>
+<div id="helpOverlay">
+  <div id="helpCard">
+    <h2>Mushroom Elf</h2>
+    <table>
+      <tr><td class="k">W A S D</td><td>Move</td></tr>
+      <tr><td class="k">W, W (hold)</td><td>Double-tap W, keep holding to sprint</td></tr>
+      <tr><td class="k">Space</td><td>Jump</td></tr>
+      <tr><td class="k">Space + sprint</td><td>Vault roots &amp; low logs as you reach them</td></tr>
+      <tr><td class="k">E</td><td>Pick up a mushroom</td></tr>
+      <tr><td class="k">Drag mouse</td><td>Orbit camera</td></tr>
+    </table>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ================================================================
+   CONSTANTS — tuning lives here
+================================================================ */
+const DAY_CYCLE_SEC   = 300;    // full day+night length, seconds
+const CYCLE_START     = 0.34;   // cycle t at load: warm morning
+const DOUBLE_TAP_MS   = 300;    // W double-tap window for sprint
+const WALK_SPEED      = 4.2;
+const SPRINT_SPEED    = 7.6;
+const TURN_RATE       = 12;     // elf facing lerp speed
+const JUMP_VEL        = 6.8;
+const GRAVITY         = -19;
+const VAULT_TRIGGER_DIST = 2.0; // how close (to obstacle center line) a sprint+Space triggers a vault
+const VAULT_MAX_HEIGHT   = 0.85;// obstacles taller than this (above local ground) can't be vaulted
+const VAULT_CLEARANCE    = 0.38;// extra hop height above the obstacle top
+const PICKUP_DIST     = 1.45;
+const WORLD_RADIUS    = 68;     // soft play boundary
+const BLOOM_DAY       = 0.35;
+const BLOOM_NIGHT     = 0.95;
+
+/* Seeded RNG so the forest layout is the same every visit */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const rand = mulberry32(20261218);
+const rr = (a,b)=>a+rand()*(b-a);
+
+/* ================================================================
+   RENDERER / SCENE / CAMERA
+================================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc8e8);
+scene.fog = new THREE.Fog(0x9fc8e8, 30, 130);
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 600);
+
+/* Post: bloom is what sells the glow (night mushrooms, fireflies, staff orb) */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), BLOOM_DAY, 0.65, 0.55);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+/* ================================================================
+   LIGHTS + SKY
+================================================================ */
+const sun = new THREE.DirectionalLight(0xfff2d8, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
+sun.shadow.camera.top = 55;   sun.shadow.camera.bottom = -55;
+sun.shadow.camera.near = 1;   sun.shadow.camera.far = 220;
+sun.shadow.bias = -0.0006;
+scene.add(sun); scene.add(sun.target);
+
+const moon = new THREE.DirectionalLight(0x8fb4ff, 0);
+scene.add(moon); scene.add(moon.target);
+
+const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x3d5a34, 0.7);
+scene.add(hemi);
+
+/* Sky bodies ride in a group that follows the camera so they stay "at infinity" */
+const skyGroup = new THREE.Group(); scene.add(skyGroup);
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 16),
+  new THREE.MeshBasicMaterial({ color:0xfff3c4, fog:false }));
+skyGroup.add(sunDisc);
+const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 16),
+  new THREE.MeshBasicMaterial({ color:0xdfe9ff, fog:false }));
+skyGroup.add(moonDisc);
+
+/* Stars */
+{
+  const n = 700, pos = new Float32Array(n*3);
+  for (let i=0;i<n;i++){
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(420);
+    v.y = Math.abs(v.y)*0.9 + 12;
+    pos.set([v.x, v.y, v.z], i*3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  var starMat = new THREE.PointsMaterial({ color:0xcfe0ff, size:1.6, sizeAttenuation:false,
+    transparent:true, opacity:0, fog:false, depthWrite:false });
+  var stars = new THREE.Points(g, starMat);
+  skyGroup.add(stars);
+}
+
+/* Sky grading keyframes over cycle t (0=midnight, .25=sunrise, .5=noon, .75=sunset) */
+const SKY_KEYS = [
+  { t:0.00, sky:new THREE.Color(0x0a1428), fog:new THREE.Color(0x0a1428), hemiSky:new THREE.Color(0x24355e), hemiGnd:new THREE.Color(0x0c1410), hemiI:0.32, fogNear:16, fogFar:78  },
+  { t:0.21, sky:new THREE.Color(0x101c38), fog:new THREE.Color(0x101c38), hemiSky:new THREE.Color(0x2c3f6e), hemiGnd:new THREE.Color(0x0e1611), hemiI:0.36, fogNear:18, fogFar:88  },
+  { t:0.27, sky:new THREE.Color(0xe8a56b), fog:new THREE.Color(0xd9a06b), hemiSky:new THREE.Color(0xf2c48d), hemiGnd:new THREE.Color(0x2c2417), hemiI:0.55, fogNear:24, fogFar:110 },
+  { t:0.34, sky:new THREE.Color(0xa8cdea), fog:new THREE.Color(0xa8cdea), hemiSky:new THREE.Color(0xbfd9ff), hemiGnd:new THREE.Color(0x3d5a34), hemiI:0.75, fogNear:32, fogFar:135 },
+  { t:0.50, sky:new THREE.Color(0x9ecdf2), fog:new THREE.Color(0x9ecdf2), hemiSky:new THREE.Color(0xcfe6ff), hemiGnd:new THREE.Color(0x46663c), hemiI:0.85, fogNear:36, fogFar:150 },
+  { t:0.68, sky:new THREE.Color(0xa3c6e8), fog:new THREE.Color(0xa3c6e8), hemiSky:new THREE.Color(0xbfd4f2), hemiGnd:new THREE.Color(0x3d5a34), hemiI:0.72, fogNear:32, fogFar:135 },
+  { t:0.76, sky:new THREE.Color(0xf09a5c), fog:new THREE.Color(0xe08a52), hemiSky:new THREE.Color(0xf2b183), hemiGnd:new THREE.Color(0x2c2115), hemiI:0.52, fogNear:24, fogFar:108 },
+  { t:0.83, sky:new THREE.Color(0x1a2447), fog:new THREE.Color(0x1a2447), hemiSky:new THREE.Color(0x33477a), hemiGnd:new THREE.Color(0x0e1611), hemiI:0.36, fogNear:18, fogFar:86  },
+  { t:1.00, sky:new THREE.Color(0x0a1428), fog:new THREE.Color(0x0a1428), hemiSky:new THREE.Color(0x24355e), hemiGnd:new THREE.Color(0x0c1410), hemiI:0.32, fogNear:16, fogFar:78  },
+];
+function sampleSky(t){
+  let a = SKY_KEYS[0], b = SKY_KEYS[SKY_KEYS.length-1];
+  for (let i=0;i<SKY_KEYS.length-1;i++){
+    if (t >= SKY_KEYS[i].t && t <= SKY_KEYS[i+1].t){ a = SKY_KEYS[i]; b = SKY_KEYS[i+1]; break; }
+  }
+  const f = (t - a.t) / Math.max(0.0001, b.t - a.t);
+  return {
+    sky: a.sky.clone().lerp(b.sky, f), fog: a.fog.clone().lerp(b.fog, f),
+    hemiSky: a.hemiSky.clone().lerp(b.hemiSky, f), hemiGnd: a.hemiGnd.clone().lerp(b.hemiGnd, f),
+    hemiI: THREE.MathUtils.lerp(a.hemiI, b.hemiI, f),
+    fogNear: THREE.MathUtils.lerp(a.fogNear, b.fogNear, f),
+    fogFar: THREE.MathUtils.lerp(a.fogFar, b.fogFar, f),
+  };
+}
+
+/* ================================================================
+   WORLD — giant-scale forest floor, elf is mouse-sized
+================================================================ */
+function groundH(x, z){
+  return Math.sin(x*0.075)*Math.cos(z*0.06)*0.55
+       + Math.sin(x*0.020+1.7)*Math.sin(z*0.027+0.6)*0.70
+       + Math.sin((x+z)*0.045)*0.25;
+}
+
+const worldGroup = new THREE.Group(); scene.add(worldGroup);
+const vaultables = [];   // { ax,az, bx,bz, halfWidth, topY } — segments the elf can vault
+
+/* ---- Ground ---- */
+{
+  const geo = new THREE.PlaneGeometry(300, 300, 120, 120);
+  geo.rotateX(-Math.PI/2);
+  const p = geo.attributes.position;
+  const colors = new Float32Array(p.count*3);
+  const cA = new THREE.Color(0x4a7038), cB = new THREE.Color(0x6d8f4a),
+        cC = new THREE.Color(0x3a5c2e), tmp = new THREE.Color();
+  for (let i=0;i<p.count;i++){
+    const x = p.getX(i), z = p.getZ(i);
+    p.setY(i, groundH(x, z));
+    const n = Math.sin(x*0.35+z*0.21)*Math.sin(x*0.11-z*0.33);
+    tmp.copy(cA).lerp(cB, 0.5+0.5*n).lerp(cC, Math.max(0, Math.sin(x*0.05)*Math.cos(z*0.043))*0.5);
+    colors.set([tmp.r, tmp.g, tmp.b], i*3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1 }));
+  ground.receiveShadow = true;
+  worldGroup.add(ground);
+}
+
+/* ---- Shared materials ---- */
+const barkMat  = new THREE.MeshStandardMaterial({ color:0x5d4630, roughness:0.95 });
+const barkDark = new THREE.MeshStandardMaterial({ color:0x4a3826, roughness:1 });
+const leafMat  = new THREE.MeshStandardMaterial({ color:0x3e6b34, roughness:0.9 });
+const leafMat2 = new THREE.MeshStandardMaterial({ color:0x527a3a, roughness:0.9 });
+const rockMat  = new THREE.MeshStandardMaterial({ color:0x7d7f7a, roughness:0.95, flatShading:true });
+const mossMat  = new THREE.MeshStandardMaterial({ color:0x59773d, roughness:1 });
+
+/* ---- Towering trees + decorative base roots ---- */
+const treePositions = [];
+{
+  const trunkGeo = new THREE.CylinderGeometry(1.6, 2.6, 46, 9, 1);
+  const rootGeo  = new THREE.CylinderGeometry(0.22, 0.5, 4.4, 6);
+  const blobGeo  = new THREE.IcosahedronGeometry(1, 1);
+  for (let i=0;i<15;i++){
+    const a = (i/15)*Math.PI*2 + rr(-0.25, 0.25);
+    const dist = rr(20, 58);
+    const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+    if (Math.hypot(x, z) < 14) continue;
+    treePositions.push({x, z});
+    const y = groundH(x, z), s = rr(0.85, 1.5);
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(trunkGeo, barkMat);
+    trunk.position.y = 22; trunk.castShadow = true; trunk.receiveShadow = true;
+    tree.add(trunk);
+    for (let rI=0;rI<5;rI++){
+      const ra = (rI/5)*Math.PI*2 + rr(-0.3, 0.3);
+      const root = new THREE.Mesh(rootGeo, barkDark);
+      root.position.set(Math.cos(ra)*1.9, 0.7, Math.sin(ra)*1.9);
+      root.rotation.set(Math.sin(ra)*0.85, 0, -Math.cos(ra)*0.85);
+      root.castShadow = true;
+      tree.add(root);
+    }
+    const blobs = 4 + Math.floor(rand()*2);
+    for (let bI=0;bI<blobs;bI++){
+      const blob = new THREE.Mesh(blobGeo, rand() > 0.5 ? leafMat : leafMat2);
+      const bs = rr(5.5, 9.5);
+      blob.scale.set(bs, bs*rr(0.55, 0.75), bs);
+      blob.position.set(rr(-4.5, 4.5), rr(38, 47), rr(-4.5, 4.5));
+      blob.castShadow = true;
+      tree.add(blob);
+    }
+    tree.position.set(x, y - 0.4, z);
+    tree.scale.setScalar(s);
+    tree.rotation.y = rand()*Math.PI*2;
+    worldGroup.add(tree);
+  }
+}
+
+/* Helper: a horizontal half-buried cylinder (root / log) */
+function makeLyingCylinder(r, len, mat){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r*1.12, len, 8), mat);
+  m.rotation.z = Math.PI/2;           // lie along local X
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function addVaultable(cx, cz, angle, len, halfWidth, topY){
+  vaultables.push({
+    ax: cx - Math.cos(angle)*len/2, az: cz - Math.sin(angle)*len/2,
+    bx: cx + Math.cos(angle)*len/2, bz: cz + Math.sin(angle)*len/2,
+    halfWidth, topY,
+  });
+}
+
+/* ---- Vaultable tree roots crossing the floor ---- */
+for (let i=0;i<10;i++){
+  const a = rand()*Math.PI*2, dist = rr(9, 52);
+  const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+  const gy = groundH(x, z);
+  const r = rr(0.30, 0.40), len = rr(3.2, 5.5), ang = rand()*Math.PI;
+  const root = makeLyingCylinder(r, len, barkDark);
+  root.position.set(x, gy + r*0.30, z);       // sunk ~70% → top ≈ gy + 1.3r ≈ gy+0.45
+  root.rotation.y = -ang;
+  worldGroup.add(root);
+  addVaultable(x, z, ang, len, r, gy + r*1.30);
+}
+
+/* ---- Fallen logs: the low ones are vaultable, the big one is scenery ---- */
+for (let i=0;i<4;i++){
+  const a = rand()*Math.PI*2, dist = rr(13, 48);
+  const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+  const gy = groundH(x, z);
+  const r = rr(0.34, 0.44), len = rr(4.5, 7), ang = rand()*Math.PI;
+  const log = makeLyingCylinder(r, len, barkMat);
+  log.position.set(x, gy + r*0.28, z);
+  log.rotation.y = -ang;
+  worldGroup.add(log);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(r*0.96, r*0.96, 0.06, 10),
+    new THREE.MeshStandardMaterial({ color:0xc8a878, roughness:0.9 }));
+  cap.rotation.z = Math.PI/2; cap.rotation.y = -ang;
+  cap.position.set(x + Math.cos(ang)*len/2, gy + r*0.28, z + Math.sin(ang)*len/2);
+  worldGroup.add(cap);
+  addVaultable(x, z, ang, len, r, gy + r*1.28);
+}
+{ // one big mossy log — too tall to vault, just scenery
+  const x = -19, z = -14, gy = groundH(x, z);
+  const log = makeLyingCylinder(0.85, 11, barkMat);
+  log.position.set(x, gy + 0.35, z); log.rotation.y = 0.7;
+  worldGroup.add(log);
+  const moss = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 6, 8), mossMat);
+  moss.rotation.z = Math.PI/2; moss.rotation.y = 0.7;
+  moss.position.set(x, gy + 0.35, z);
+  worldGroup.add(moss);
+}
+
+/* ---- Rocks: low ones vaultable, tall ones scenery ---- */
+{
+  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  for (let i=0;i<18;i++){
+    const a = rand()*Math.PI*2, dist = rr(7, 58);
+    const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+    const gy = groundH(x, z);
+    const s = rr(0.3, 1.5);
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    rock.scale.set(s*rr(0.8, 1.3), s*0.62, s*rr(0.8, 1.3));
+    rock.position.set(x, gy + s*0.18, z);
+    rock.rotation.set(rand()*0.4, rand()*Math.PI, rand()*0.4);
+    rock.castShadow = true; rock.receiveShadow = true;
+    worldGroup.add(rock);
+    const topY = gy + s*0.18 + s*0.62;
+    if (topY - gy <= VAULT_MAX_HEIGHT)   // low rock → vaultable (treat as a point-ish segment)
+      addVaultable(x, z, rand()*Math.PI, s*0.9, s*0.7, topY);
+  }
+}
+
+/* ---- Giant decorative background mushrooms (not collectible) ---- */
+function giantMushroom(x, z, s, capColor, glowColor){
+  const gy = groundH(x, z);
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.5*s, 0.85*s, 3.2*s, 8),
+    new THREE.MeshStandardMaterial({ color:0xe9dfc8, roughness:0.9 }));
+  stem.position.y = 1.6*s; stem.castShadow = true;
+  g.add(stem);
+  const capMat = new THREE.MeshStandardMaterial({ color:capColor, roughness:0.7,
+    emissive: glowColor || 0x000000, emissiveIntensity: glowColor ? 1.6 : 0 });
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(2.1*s, 14, 8, 0, Math.PI*2, 0, Math.PI/2), capMat);
+  cap.scale.y = 0.55; cap.position.y = 3.1*s; cap.castShadow = true;
+  g.add(cap);
+  g.position.set(x, gy - 0.15, z);
+  g.rotation.y = rand()*Math.PI*2;
+  worldGroup.add(g);
+  return g;
+}
+giantMushroom( 16, -22, 1.5, 0xb84a32, null);
+giantMushroom(-27,   9, 1.9, 0x8a4fa3, null);
+giantMushroom( 30,  26, 1.2, 0xd8913a, null);
+giantMushroom(-13, -33, 1.35, 0x9fd8ff, 0x6fb7ff);   // glows at night — landmark
+giantMushroom( 40, -10, 1.0, 0xd8ffe9, 0x54e88f);    // glows at night — landmark
+
+/* ---- Ferns (instanced, merged fronds) ---- */
+{
+  const fronds = [];
+  for (let i=0;i<7;i++){
+    const p = new THREE.PlaneGeometry(0.28, 2.3, 1, 3);
+    p.translate(0, 1.15, 0);
+    const posA = p.attributes.position;
+    for (let v=0;v<posA.count;v++){           // arc the frond outward
+      const y = posA.getY(v), f = y/2.3;
+      posA.setZ(v, -f*f*1.15);
+      posA.setX(v, posA.getX(v)*(1-f*0.75));
+    }
+    p.computeVertexNormals();
+    const m = new THREE.Matrix4()
+      .makeRotationY(i/7*Math.PI*2)
+      .multiply(new THREE.Matrix4().makeRotationX(-0.62));
+    p.applyMatrix4(m);
+    fronds.push(p);
+  }
+  const fernGeo = mergeGeometries(fronds);
+  const fernMat = new THREE.MeshStandardMaterial({ color:0x47763a, roughness:0.9, side:THREE.DoubleSide });
+  const ferns = new THREE.InstancedMesh(fernGeo, fernMat, 130);
+  const dummy = new THREE.Object3D();
+  for (let i=0;i<130;i++){
+    const a = rand()*Math.PI*2, dist = rr(4, 62);
+    const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+    dummy.position.set(x, groundH(x, z) - 0.05, z);
+    dummy.rotation.set(rr(-0.08, 0.08), rand()*Math.PI*2, rr(-0.08, 0.08));
+    dummy.scale.setScalar(rr(0.6, 1.5));
+    dummy.updateMatrix();
+    ferns.setMatrixAt(i, dummy.matrix);
+  }
+  ferns.castShadow = true;
+  worldGroup.add(ferns);
+}
+
+/* ---- Grass blades (instanced) ---- */
+{
+  const blade = new THREE.ConeGeometry(0.045, 1, 4);
+  blade.translate(0, 0.5, 0);
+  const grassMat = new THREE.MeshStandardMaterial({ color:0x5d8a42, roughness:1 });
+  const N = 1600;
+  const grass = new THREE.InstancedMesh(blade, grassMat, N);
+  const dummy = new THREE.Object3D();
+  for (let i=0;i<N;i++){
+    const a = rand()*Math.PI*2, dist = Math.sqrt(rand())*62;
+    const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+    dummy.position.set(x, groundH(x, z) - 0.03, z);
+    dummy.rotation.set(rr(-0.22, 0.22), rand()*Math.PI*2, rr(-0.22, 0.22));
+    dummy.scale.set(rr(0.8, 1.6), rr(0.7, 2.1), rr(0.8, 1.6));
+    dummy.updateMatrix();
+    grass.setMatrixAt(i, dummy.matrix);
+  }
+  worldGroup.add(grass);
+}
+
+/* ---- Floating pollen / fireflies ---- */
+const MOTES = 260;
+const moteBase = new Float32Array(MOTES*3), motePhase = new Float32Array(MOTES);
+let moteGeo, moteMat;
+{
+  for (let i=0;i<MOTES;i++){
+    const a = rand()*Math.PI*2, dist = Math.sqrt(rand())*55;
+    const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+    moteBase.set([x, groundH(x, z) + rr(0.4, 3.4), z], i*3);
+    motePhase[i] = rand()*Math.PI*2;
+  }
+  moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(moteBase.slice(), 3));
+  moteMat = new THREE.PointsMaterial({ color:0xffe9a8, size:0.14, transparent:true, opacity:0.3,
+    blending:THREE.AdditiveBlending, depthWrite:false });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  worldGroup.add(motes);
+}
+
+/* ================================================================
+   THE ELF — primitives, procedural run cycle
+================================================================ */
+const elf = new THREE.Group();          // world position + facing
+const elfBody = new THREE.Group();      // bob / vault pitch live here
+elf.add(elfBody); scene.add(elf);
+
+let legL, legR, armL, armR, staffOrbMat;
+{
+  const skin = new THREE.MeshStandardMaterial({ color:0xf2c9a0, roughness:0.7 });
+  const tunic = new THREE.MeshStandardMaterial({ color:0x4a7c3a, roughness:0.85 });
+  const tunicD = new THREE.MeshStandardMaterial({ color:0x38602c, roughness:0.85 });
+  const brown = new THREE.MeshStandardMaterial({ color:0x6b4a2c, roughness:0.9 });
+  const mk = (geo, mat, x, y, z, parent) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+    m.castShadow = true; (parent || elfBody).add(m); return m;
+  };
+  // legs (pivot at hip, y≈0.42)
+  const legGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.34, 6);
+  legL = new THREE.Group(); legL.position.set(-0.09, 0.42, 0); elfBody.add(legL);
+  legR = new THREE.Group(); legR.position.set( 0.09, 0.42, 0); elfBody.add(legR);
+  mk(legGeo, brown, 0, -0.17, 0, legL); mk(legGeo, brown, 0, -0.17, 0, legR);
+  mk(new THREE.BoxGeometry(0.11, 0.07, 0.2), brown, 0, -0.35, 0.04, legL);
+  mk(new THREE.BoxGeometry(0.11, 0.07, 0.2), brown, 0, -0.35, 0.04, legR);
+  // body (tunic)
+  mk(new THREE.CylinderGeometry(0.155, 0.23, 0.42, 8), tunic, 0, 0.62, 0);
+  mk(new THREE.TorusGeometry(0.185, 0.028, 6, 12), brown, 0, 0.47, 0)
+    .rotation.x = Math.PI/2;
+  // arms (pivot at shoulder, y≈0.78)
+  const armGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.32, 6);
+  armL = new THREE.Group(); armL.position.set(-0.21, 0.78, 0); elfBody.add(armL);
+  armR = new THREE.Group(); armR.position.set( 0.21, 0.78, 0); elfBody.add(armR);
+  mk(armGeo, tunicD, 0, -0.15, 0, armL); mk(armGeo, tunicD, 0, -0.15, 0, armR);
+  mk(new THREE.SphereGeometry(0.055, 8, 6), skin, 0, -0.32, 0, armL);
+  mk(new THREE.SphereGeometry(0.055, 8, 6), skin, 0, -0.32, 0, armR);
+  // head, ears, hat
+  mk(new THREE.SphereGeometry(0.17, 12, 10), skin, 0, 1.0, 0);
+  const earGeo = new THREE.ConeGeometry(0.05, 0.22, 6);
+  const earL = mk(earGeo, skin, -0.19, 1.05, 0); earL.rotation.z =  1.85;
+  const earR = mk(earGeo, skin,  0.19, 1.05, 0); earR.rotation.z = -1.85;
+  const hat = mk(new THREE.ConeGeometry(0.20, 0.42, 10), tunicD, 0, 1.28, 0);
+  hat.rotation.z = 0.10;
+  mk(new THREE.TorusGeometry(0.20, 0.03, 6, 14), tunicD, 0, 1.09, 0).rotation.x = Math.PI/2;
+  // staff in the right hand (prop only this phase — lightning comes later)
+  const staff = new THREE.Group();
+  staff.position.set(0, -0.32, 0.03); staff.rotation.x = 0.35;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.95, 6), brown);
+  shaft.position.y = 0.18; shaft.castShadow = true; staff.add(shaft);
+  staffOrbMat = new THREE.MeshStandardMaterial({ color:0x554411, emissive:0xffd94a,
+    emissiveIntensity:1.4, roughness:0.4 });
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), staffOrbMat);
+  orb.position.y = 0.70; staff.add(orb);
+  armR.add(staff);
+  elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+
+/* ================================================================
+   MUSHROOMS — first 12 of a future 100-type catalog (data-driven)
+   rule: 'day' | 'night' | 'any'   glow: emissive color or null
+================================================================ */
+const MUSHROOM_TYPES = [
+  { id:'dawncap',    name:'Dawncap',        cap:0xf2c14e, stem:0xf5eeda, spots:null,    glow:null,    rule:'day',   shape:'dome', scale:1.0  },
+  { id:'emberveil',  name:'Emberveil',      cap:0xd8542e, stem:0xf0dfc2, spots:0xffffff, glow:null,    rule:'day',   shape:'cone', scale:1.1  },
+  { id:'honeytuft',  name:'Honeytuft',      cap:0xc98a3d, stem:0xe8d3a8, spots:null,    glow:null,    rule:'day',   shape:'flat', scale:0.9  },
+  { id:'milkcap',    name:'Pale Milkcap',   cap:0xe9e4d8, stem:0xf7f3e8, spots:null,    glow:null,    rule:'day',   shape:'dome', scale:0.85 },
+  { id:'parasol',    name:'Verdant Parasol',cap:0x5da24a, stem:0xeee6cc, spots:0xdff0c8, glow:null,    rule:'day',   shape:'bell', scale:1.2  },
+  { id:'bolete',     name:'Russet Bolete',  cap:0x8a5a33, stem:0xd9b98a, spots:null,    glow:null,    rule:'any',   shape:'dome', scale:1.05 },
+  { id:'webcap',     name:'Violet Webcap',  cap:0x7a4fa3, stem:0xcdbce0, spots:null,    glow:null,    rule:'any',   shape:'dome', scale:0.95 },
+  { id:'duskpuff',   name:'Duskpuff',       cap:0x9a8aa8, stem:0xcfc4d4, spots:null,    glow:null,    rule:'any',   shape:'flat', scale:0.8  },
+  { id:'inkcap',     name:'Inkcap',         cap:0x3a3f4a, stem:0xb9bcc2, spots:null,    glow:null,    rule:'night', shape:'bell', scale:1.0  },
+  { id:'moonglow',   name:'Moonglow',       cap:0x9fd0e8, stem:0xdceef7, spots:0xffffff, glow:0x7cc4ff, rule:'night', shape:'dome', scale:1.05 },
+  { id:'ghostlight', name:'Ghostlight',     cap:0xc4f2d8, stem:0xe4f5e6, spots:null,    glow:0x54e88f, rule:'night', shape:'bell', scale:1.1  },
+  { id:'starfall',   name:'Starfall Cap',   cap:0xf2d06b, stem:0xf5eeda, spots:0xffffff, glow:0xffb84a, rule:'night', shape:'cone', scale:0.95 },
+];
+
+function capGeometry(shape){
+  switch (shape){
+    case 'cone': { const g = new THREE.ConeGeometry(0.30, 0.30, 10); g.translate(0, 0.13, 0); return g; }
+    case 'bell': { const g = new THREE.SphereGeometry(0.30, 12, 8, 0, Math.PI*2, 0, Math.PI*0.62);
+                   g.scale(1, 1.15, 1); g.translate(0, 0.02, 0); return g; }
+    case 'flat': { const g = new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI*2, 0, Math.PI/2);
+                   g.scale(1, 0.38, 1); g.translate(0, 0.05, 0); return g; }
+    default:     { const g = new THREE.SphereGeometry(0.30, 12, 8, 0, Math.PI*2, 0, Math.PI/2);
+                   g.scale(1, 0.62, 1); g.translate(0, 0.03, 0); return g; } // dome
+  }
+}
+const stemGeoShared = new THREE.CylinderGeometry(0.075, 0.11, 0.42, 7);
+stemGeoShared.translate(0, 0.21, 0);
+
+/* Pre-build shared geoms/materials per type (spots merged into one geometry) */
+for (const t of MUSHROOM_TYPES){
+  t._capGeo = capGeometry(t.shape);
+  t._capMat = new THREE.MeshStandardMaterial({ color:t.cap, roughness:0.65,
+    emissive: t.glow || 0x000000, emissiveIntensity: t.glow ? 2.3 : 0 });
+  t._stemMat = new THREE.MeshStandardMaterial({ color:t.stem, roughness:0.9 });
+  if (t.spots){
+    const dots = [];
+    for (let i=0;i<6;i++){
+      const d = new THREE.SphereGeometry(0.038, 6, 5);
+      const th = rr(0.15, 1.15), ph = rand()*Math.PI*2, rad = 0.285*Math.sin(th);
+      d.translate(Math.cos(ph)*rad, 0.30*Math.cos(th)*0.62 + 0.06, Math.sin(ph)*rad);
+      dots.push(d);
+    }
+    t._spotGeo = mergeGeometries(dots);
+    t._spotMat = new THREE.MeshStandardMaterial({ color:t.spots, roughness:0.8,
+      emissive: t.glow || 0x000000, emissiveIntensity: t.glow ? 1.2 : 0 });
+  }
+  t._visibleNow = null;   // last applied rule-visibility (avoid redundant toggles)
+}
+
+/* Spawn instances */
+const mushroomInstances = [];   // { type, group, x, z, collected }
+{
+  const COUNT = 7;
+  for (const t of MUSHROOM_TYPES){
+    for (let i=0;i<COUNT;i++){
+      const a = rand()*Math.PI*2, dist = rr(6, 58);
+      const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+      const g = new THREE.Group();
+      const stem = new THREE.Mesh(stemGeoShared, t._stemMat); stem.castShadow = true; g.add(stem);
+      const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; cap.castShadow = true; g.add(cap);
+      if (t._spotGeo){ const sp = new THREE.Mesh(t._spotGeo, t._spotMat); sp.position.y = 0.40; g.add(sp); }
+      const s = t.scale * rr(0.8, 1.35);
+      g.scale.setScalar(s);
+      g.position.set(x, groundH(x, z) - 0.02, z);
+      g.rotation.y = rand()*Math.PI*2;
+      worldGroup.add(g);
+      mushroomInstances.push({ type:t, group:g, x, z, collected:false });
+    }
+  }
+}
+const collectedTypes = new Set();
+
+function ruleVisible(rule, sunElev){
+  if (rule === 'any') return true;
+  if (rule === 'day') return sunElev > -0.02;
+  return sunElev < 0.12;   // night
+}
+function refreshMushroomVisibility(sunElev){
+  for (const t of MUSHROOM_TYPES){
+    const v = ruleVisible(t.rule, sunElev);
+    if (v !== t._visibleNow){
+      t._visibleNow = v;
+      for (const inst of mushroomInstances)
+        if (inst.type === t) inst.group.visible = v && !inst.collected;
+    }
+  }
+}
+
+/* ---- Pickup ---- */
+const hudCount = document.getElementById('hudCount');
+const pickupLabel = document.getElementById('pickupLabel');
+let labelTimer = null;
+function showPickupLabel(type, isNew){
+  pickupLabel.innerHTML = `<small>${isNew ? 'New mushroom' : 'Collected'}</small>${type.name}`;
+  pickupLabel.style.opacity = 1;
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(() => pickupLabel.style.opacity = 0, 1600);
+}
+function tryPickup(){
+  let best = null, bestD = PICKUP_DIST;
+  for (const inst of mushroomInstances){
+    if (inst.collected || !inst.group.visible) continue;
+    const d = Math.hypot(inst.x - elf.position.x, inst.z - elf.position.z);
+    if (d < bestD){ bestD = d; best = inst; }
+  }
+  if (!best) return;
+  best.collected = true;
+  best.group.visible = false;
+  const isNew = !collectedTypes.has(best.type.id);
+  collectedTypes.add(best.type.id);
+  hudCount.textContent = collectedTypes.size;
+  showPickupLabel(best.type, isNew);
+}
+
+/* ================================================================
+   INPUT
+================================================================ */
+const keys = {};
+let lastWDownAt = -Infinity, sprintArmed = false;
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;                       // held-key repeats must not re-trigger taps/jumps
+  keys[e.code] = true;
+  if (e.code === 'KeyW'){
+    const now = performance.now();
+    if (now - lastWDownAt <= DOUBLE_TAP_MS) sprintArmed = true;   // second tap inside the window
+    lastWDownAt = now;
+  }
+  if (e.code === 'Space') onJumpPressed();
+  if (e.code === 'KeyE') tryPickup();
+});
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'KeyW') sprintArmed = false;   // sprint only lives while W stays held after the double-tap
+});
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; sprintArmed = false; });
+
+/* Camera orbit by mouse drag (no pointer lock) */
+let camYaw = 0.35, camPitch = 0.34, dragging = false, lastPX = 0, lastPY = 0;
+const CAM_DIST = 6.2;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; });
+addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camYaw   -= (e.clientX - lastPX) * 0.0052;
+  camPitch += (e.clientY - lastPY) * 0.0052;
+  camPitch = THREE.MathUtils.clamp(camPitch, 0.06, 1.15);
+  lastPX = e.clientX; lastPY = e.clientY;
+});
+addEventListener('pointerup', () => dragging = false);
+
+/* Help overlay */
+const helpOverlay = document.getElementById('helpOverlay');
+document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.toggle('open'));
+helpOverlay.addEventListener('click', () => helpOverlay.classList.remove('open'));
+document.getElementById('helpCard').addEventListener('click', e => e.stopPropagation());
+
+/* ================================================================
+   MOVEMENT — walk / sprint / jump / PARKOUR VAULT
+================================================================ */
+const elfPos = elf.position;
+elfPos.set(0, groundH(0, 10), 10);
+let elfAngle = Math.PI;              // facing -Z (into the forest)
+let velY = 0, grounded = true, speedCur = 0, runPhase = 0;
+let vault = null;                    // active vault state or null
+
+function distToSegment(px, pz, v){
+  const dx = v.bx - v.ax, dz = v.bz - v.az;
+  const L2 = dx*dx + dz*dz;
+  let t = L2 ? ((px - v.ax)*dx + (pz - v.az)*dz) / L2 : 0;
+  t = THREE.MathUtils.clamp(t, 0, 1);
+  const cx = v.ax + t*dx, cz = v.az + t*dz;
+  return { d: Math.hypot(px - cx, pz - cz), cx, cz };
+}
+
+/* Find a vaultable obstacle the elf is sprinting toward. Returns null if none qualifies. */
+function findVault(fx, fz){
+  const gy = groundH(elfPos.x, elfPos.z);
+  let best = null, bestScore = Infinity;
+  for (const v of vaultables){
+    if (v.topY - gy > VAULT_MAX_HEIGHT) continue;                    // too tall to vault from here
+    const { d, cx, cz } = distToSegment(elfPos.x, elfPos.z, v);
+    if (d > VAULT_TRIGGER_DIST + v.halfWidth) continue;              // not close enough yet
+    let vx = cx - elfPos.x, vz = cz - elfPos.z;
+    const vl = Math.hypot(vx, vz);
+    if (vl < 0.05) continue;
+    vx /= vl; vz /= vl;
+    const dot = vx*fx + vz*fz;
+    if (dot < 0.45) continue;                                        // obstacle must be ahead, not beside/behind
+    const score = d - dot;
+    if (score < bestScore){ bestScore = score; best = { v, dirX: vx, dirZ: vz, dist: vl }; }
+  }
+  return best;
+}
+
+function startVault(hit){
+  const crossDist = hit.dist + hit.v.halfWidth + 0.55;               // land just past the far edge
+  const speed = Math.max(speedCur, SPRINT_SPEED * 0.85);
+  vault = {
+    t: 0, dur: crossDist / speed,                                    // duration from speed → momentum preserved
+    startX: elfPos.x, startZ: elfPos.z, startY: elfPos.y,
+    dirX: hit.dirX, dirZ: hit.dirZ, crossDist,
+    peakY: hit.v.topY + VAULT_CLEARANCE,
+  };
+  velY = 0;
+}
+
+function onJumpPressed(){
+  if (vault || !grounded) return;
+  const sprintingNow = sprintArmed && keys['KeyW'];
+  if (sprintingNow){
+    const fx = Math.sin(elfAngle), fz = Math.cos(elfAngle);
+    const hit = findVault(fx, fz);
+    if (hit){ startVault(hit); return; }                             // vault INSTEAD of jumping
+  }
+  velY = JUMP_VEL; grounded = false;                                 // plain jump (also the forgiving miss)
+}
+
+function updateVault(dt){
+  vault.t += dt;
+  const f = Math.min(1, vault.t / vault.dur);
+  elfPos.x = vault.startX + vault.dirX * vault.crossDist * f;
+  elfPos.z = vault.startZ + vault.dirZ * vault.crossDist * f;
+  const gy = groundH(elfPos.x, elfPos.z);
+  const baseY = THREE.MathUtils.lerp(vault.startY, gy, f);
+  const liftAmp = Math.max(0.22, vault.peakY - vault.startY);
+  elfPos.y = baseY + Math.sin(f * Math.PI) * liftAmp;
+  const targetAngle = Math.atan2(vault.dirX, vault.dirZ);
+  elfAngle = lerpAngle(elfAngle, targetAngle, 1 - Math.exp(-dt * 18));
+  if (f >= 1){ vault = null; velY = 0; grounded = true; elfPos.y = groundH(elfPos.x, elfPos.z); }
+}
+
+function lerpAngle(a, b, f){
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * f;
+}
+
+function updateMovement(dt){
+  if (vault){ updateVault(dt); return; }
+  const fwdIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+  const rgtIn = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+  const F = { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };          // camera forward on XZ
+  const R = { x:  Math.cos(camYaw), z: -Math.sin(camYaw) };          // camera right on XZ
+  let mx = F.x * fwdIn + R.x * rgtIn;
+  let mz = F.z * fwdIn + R.z * rgtIn;
+  const ml = Math.hypot(mx, mz);
+  const moving = ml > 0.01;
+  if (moving){ mx /= ml; mz /= ml; }
+
+  const sprinting = sprintArmed && !!keys['KeyW'] && fwdIn > 0;
+  const targetSpeed = moving ? (sprinting ? SPRINT_SPEED : WALK_SPEED) : 0;
+  speedCur = THREE.MathUtils.lerp(speedCur, targetSpeed, 1 - Math.exp(-dt * 8));
+
+  if (moving && speedCur > 0.05){
+    elfPos.x += mx * speedCur * dt;
+    elfPos.z += mz * speedCur * dt;
+    const targetAngle = Math.atan2(mx, mz);
+    elfAngle = lerpAngle(elfAngle, targetAngle, 1 - Math.exp(-dt * TURN_RATE));
+  }
+  const rad = Math.hypot(elfPos.x, elfPos.z);                        // soft world boundary
+  if (rad > WORLD_RADIUS){ elfPos.x *= WORLD_RADIUS / rad; elfPos.z *= WORLD_RADIUS / rad; }
+
+  velY += GRAVITY * dt;
+  elfPos.y += velY * dt;
+  const gy = groundH(elfPos.x, elfPos.z);
+  if (elfPos.y <= gy){ elfPos.y = gy; velY = 0; grounded = true; }
+  else grounded = false;
+}
+
+/* ---- Procedural elf animation ---- */
+function animateElf(dt){
+  const speedF = THREE.MathUtils.clamp(speedCur / SPRINT_SPEED, 0, 1);
+  if (grounded && speedCur > 0.2 && !vault) runPhase += dt * (4 + speedF * 7);
+  const swing = Math.sin(runPhase) * (0.25 + speedF * 0.65);
+  const k = 1 - Math.exp(-dt * 14);
+  if (vault){
+    const f = Math.min(1, vault.t / vault.dur), s = Math.sin(f * Math.PI);
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.55 * s, k);        // lean into it
+    legL.rotation.x = lerpAngle(legL.rotation.x, -1.15 * s, k);             // tucked legs
+    legR.rotation.x = lerpAngle(legR.rotation.x, -0.85 * s, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, -2.0 * s, k);              // arms thrown up/forward
+    armR.rotation.x = lerpAngle(armR.rotation.x, -1.6 * s, k);
+    elfBody.position.y = 0;
+  } else if (!grounded){
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.08, k);
+    legL.rotation.x = lerpAngle(legL.rotation.x,  0.55, k);
+    legR.rotation.x = lerpAngle(legR.rotation.x, -0.35, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, -0.7, k);
+    armR.rotation.x = lerpAngle(armR.rotation.x, -0.4, k);
+    elfBody.position.y = 0;
+  } else {
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, speedF * 0.14, k);
+    legL.rotation.x = lerpAngle(legL.rotation.x,  swing, k);
+    legR.rotation.x = lerpAngle(legR.rotation.x, -swing, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, -swing * 0.8, k);
+    armR.rotation.x = lerpAngle(armR.rotation.x,  swing * 0.35, k);         // staff arm swings less
+    elfBody.position.y = Math.abs(Math.cos(runPhase)) * 0.055 * speedF;
+  }
+  elf.rotation.y = elfAngle;
+}
+
+/* ================================================================
+   DAY / NIGHT DRIVER
+================================================================ */
+const sunWarm = new THREE.Color(0xff9a3c), sunWhite = new THREE.Color(0xfff2d8);
+const _sunDir = new THREE.Vector3(), _moonDir = new THREE.Vector3();
+let sunElev = 1;
+
+function updateDayNight(cycleT){
+  const ang = (cycleT - 0.25) * Math.PI * 2;
+  sunElev = Math.sin(ang);
+  _sunDir.set(Math.cos(ang), sunElev, 0.35).normalize();
+  _moonDir.copy(_sunDir).multiplyScalar(-1);
+
+  sun.position.copy(elfPos).addScaledVector(_sunDir, 90);
+  sun.target.position.copy(elfPos);
+  const dayF = THREE.MathUtils.smoothstep(sunElev, -0.06, 0.22);
+  sun.intensity = THREE.MathUtils.clamp(sunElev, 0, 1) * 2.9;
+  sun.color.copy(sunWarm).lerp(sunWhite, THREE.MathUtils.clamp(sunElev * 2.4, 0, 1));
+
+  moon.position.copy(elfPos).addScaledVector(_moonDir, 90);
+  moon.target.position.copy(elfPos);
+  moon.intensity = THREE.MathUtils.clamp(-sunElev, 0, 1) * 0.5;
+
+  const sky = sampleSky(cycleT);
+  scene.background.copy(sky.sky);
+  scene.fog.color.copy(sky.fog);
+  scene.fog.near = sky.fogNear; scene.fog.far = sky.fogFar;
+  hemi.color.copy(sky.hemiSky); hemi.groundColor.copy(sky.hemiGnd); hemi.intensity = sky.hemiI;
+
+  const nightF = 1 - dayF;
+  bloomPass.strength = THREE.MathUtils.lerp(BLOOM_NIGHT, BLOOM_DAY, dayF);
+  starMat.opacity = nightF * 0.9;
+  moteMat.opacity = THREE.MathUtils.lerp(0.22, 0.95, nightF);
+  staffOrbMat.emissiveIntensity = THREE.MathUtils.lerp(2.4, 1.2, dayF);
+
+  skyGroup.position.copy(camera.position);
+  sunDisc.position.copy(_sunDir).multiplyScalar(400);
+  sunDisc.visible = sunElev > -0.06;
+  moonDisc.position.copy(_moonDir).multiplyScalar(400);
+  moonDisc.visible = sunElev < 0.06;
+
+  refreshMushroomVisibility(sunElev);
+}
+
+/* ================================================================
+   MAIN LOOP
+================================================================ */
+const clock = new THREE.Clock();
+const camTargetPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+{ // snap camera behind the elf for the first frame
+  camTargetPos.set(elfPos.x + Math.sin(camYaw) * CAM_DIST, elfPos.y + 2.2, elfPos.z + Math.cos(camYaw) * CAM_DIST);
+  camera.position.copy(camTargetPos);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+  const cycleT = (CYCLE_START + elapsed / DAY_CYCLE_SEC) % 1;
+
+  updateMovement(dt);
+  animateElf(dt);
+
+  /* camera follow */
+  const cx = elfPos.x + Math.sin(camYaw) * Math.cos(camPitch) * CAM_DIST;
+  const cz = elfPos.z + Math.cos(camYaw) * Math.cos(camPitch) * CAM_DIST;
+  const cy = elfPos.y + 1.1 + Math.sin(camPitch) * CAM_DIST;
+  camTargetPos.set(cx, Math.max(cy, groundH(cx, cz) + 0.55), cz);
+  camera.position.lerp(camTargetPos, 1 - Math.exp(-dt * 7));
+  camLook.set(elfPos.x, elfPos.y + 1.05, elfPos.z);
+  camera.lookAt(camLook);
+
+  updateDayNight(cycleT);
+
+  /* drifting motes / fireflies */
+  const mp = moteGeo.attributes.position;
+  for (let i=0;i<MOTES;i++){
+    const ph = motePhase[i];
+    mp.array[i*3]   = moteBase[i*3]   + Math.sin(elapsed * 0.30 + ph) * 0.9;
+    mp.array[i*3+1] = moteBase[i*3+1] + Math.sin(elapsed * 0.22 + ph * 1.7) * 0.45;
+    mp.array[i*3+2] = moteBase[i*3+2] + Math.cos(elapsed * 0.26 + ph) * 0.9;
+  }
+  mp.needsUpdate = true;
+
+  composer.render();
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

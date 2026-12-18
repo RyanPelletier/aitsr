@@ -34,6 +34,7 @@
     border-radius:6px;background:rgba(4,24,20,.55);}
   #connDot{position:absolute;top:16px;left:20px;font-size:14px;font-weight:700;color:var(--muted);letter-spacing:.06em;}
   #connDot .on{color:var(--good);}
+  body.rtc #connDot .on, body.rtc #ctlDot .on{color:var(--accent);}
   /* per-side weapon readouts (host HUD) */
   .weapPanel{position:absolute;bottom:196px;width:118px;background:rgba(8,20,36,.55);border:1px solid var(--line);
     border-radius:10px;padding:7px 9px;display:flex;flex-direction:column;gap:4px;}
@@ -235,7 +236,12 @@
    (no full-history replay on reconnect), and the controller quantizes
    tilt to 0.02 steps with a 10 Hz ceiling, so a steady hold sends
    nothing but a 2s heartbeat.
-   BroadcastChannel mirrors everything for same-browser tab testing. */
+   BroadcastChannel mirrors everything for same-browser tab testing.
+   WebRTC layer (Peer, below): Firestore stays the pairing channel —
+   QR + 4-letter code, walk-up rule intact. Once a phone says hello,
+   the host offers a peer connection through the same envelope and
+   the live stream moves to data channels; Firestore then carries
+   only signaling. Any failure falls back to this bus silently. */
 var FIREBASE_CONFIG = {
   apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
   authDomain: "paint-garden.firebaseapp.com",
@@ -252,8 +258,10 @@ function qs(name){ return new URLSearchParams(location.search).get(name); }
 
 var Bus = {
   db:null, col:null, bc:null, code:null, role:null, cid:null, unsub:null, lastOk:false,
+  onMsg:null, fast:false,
   init:function(code, role, onMsg){
     this.code=code; this.role=role; this.cid = Math.random().toString(36).slice(2,8);
+    this.onMsg = onMsg;
     try{
       if(window.firebase && FIREBASE_CONFIG.apiKey.indexOf("__")!==0){
         if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
@@ -270,8 +278,8 @@ var Bus = {
             if(raw.from === self.cid) return;         // ignore own writes
             var d = null;
             try{ d = JSON.parse(raw.dataJson || "{}"); }catch(e){ return; }
-            d._id = ch.doc.id; d.t = raw.t;
-            try{ onMsg(d); }catch(e){ console.warn("bus msg", e); }
+            d._id = ch.doc.id; d.t = raw.t; d._from = raw.from;
+            self.deliver(d, raw.from);
           });
         }, function(err){ console.warn("bus listen", err); });
       }
@@ -279,23 +287,300 @@ var Bus = {
     try{
       this.bc = new BroadcastChannel("sih-"+code);
       var self2=this;
-      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ d._id = d._id||""; try{ onMsg(d); }catch(e){} } };
+      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ d._id = d._id||""; self2.deliver(d, d._from); } };
     }catch(e){}
+    Peer.init(this.role);
     return this;
+  },
+  // Single entry point for every inbound message, whatever carried it
+  // (Firestore, BroadcastChannel, or a WebRTC data channel). WebRTC
+  // signaling is consumed by Peer.handle and never reaches the game.
+  deliver:function(d, fromCid){
+    if(!d) return;
+    if (Peer.handle(d, fromCid)) return;
+    if (this.onMsg){ try{ this.onMsg(d); }catch(e){ console.warn("bus msg", e); } }
   },
   myDocId:function(){ return this.role==="host" ? "host" : "ctl-"+this.cid; },
   send:function(payload){
     payload.t = Date.now(); payload._id = this.myDocId();
+    if (Peer.trySend(payload)) return;   // WebRTC fast path, when live
+    this.sendRaw(payload);
+  },
+  // The original Firestore + BroadcastChannel write. Also used directly
+  // by Peer for signaling, which must never ride the data channels.
+  sendRaw:function(payload){
+    if (!payload.t) payload.t = Date.now();
+    if (!payload._id) payload._id = this.myDocId();
     if(this.col){
       // Firestore rules for this project: message docs are CREATE-only via
       // add(), with exactly the fields {from, type, to, t, dataJson} — a
       // doc(id).set() with raw payload fields is denied (that was the
       // phase-1 phone-connection bug). Payload rides inside dataJson.
-      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:'', t:payload.t,
+      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:(payload.to || ''), t:payload.t,
                   dataJson: JSON.stringify(payload) };
       this.col.add(msg).catch(function(e){ console.warn("bus send", e); });
     }
     if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
+  }
+};
+
+/* ================= WebRTC direct connect =================
+   Moves the live stream (phone input + events, host state) onto
+   peer-to-peer data channels once paired: ~10 ms on one LAN instead
+   of ~300 ms through Firestore. Firestore remains ONLY the pairing
+   and signaling channel — the QR + 4-letter code flow is unchanged
+   and the walk-up rule holds (no account, sign-in, or install).
+
+   Roles are fixed to keep the handshake deadlock-free: the HOST is
+   always the offerer, the phone always answers, so there is never
+   offer glare. ICE candidates arriving before the remote description
+   is set are queued and flushed right after it lands, on both sides.
+
+   Signaling kinds (consumed inside Bus.deliver, never seen by the
+   game): rtc-offer, rtc-answer, rtc-ice. Each rides the normal
+   envelope with the payload `to` set to the receiver's cid (also in
+   the envelope's to field). A data-channel-only SDP is ~2-3 KB,
+   comfortably inside the 8192-char dataJson cap; sendSdp still
+   chunks anything oversized into 6000-char parts (pi/pn) as a
+   safety net. ICE trickles as one small message per candidate.
+   Total signaling cost: a handful of writes per session; once a
+   channel opens, per-frame Firestore writes stop entirely.
+
+   Channels: "ctl" is unordered/unreliable — input and state are
+   full snapshots, so a dropped packet is superseded by the next
+   frame. "evt" is reliable/ordered for rocket/flare taps.
+
+   Fallback: if the ctl channel is not open within RTC_TIMEOUT_MS
+   of the offer/answer, the attempt is abandoned and the bus keeps
+   running on Firestore exactly as before (silent — a playtest
+   never hard-fails). A mid-game drop gets ONE host re-offer after
+   RTC_RETRY_DELAY_MS; a second failure parks WebRTC for the
+   session. A brand-new phone (new cid) always gets a fresh try.
+   The only visible trace is the connection dot's color: accent
+   while direct, normal while on the Firestore bus. */
+var RTC_TIMEOUT_MS = 8000;      // handshake budget before fallback
+var RTC_RETRY_DELAY_MS = 1000;  // pause before the one reconnect
+var RTC_MAX_ATTEMPTS = 2;       // initial try + one mid-game reconnect
+
+var Peer = {
+  role:null, pc:null, chCtl:null, chEvt:null, remote:null,
+  state:"idle",            // idle | connecting | open | dead
+  attempts:0, wasOpen:false, timer:null, iceQ:[], sdpParts:{},
+  enabled: (typeof window!=="undefined" && !!window.RTCPeerConnection),
+
+  init:function(role){ this.role = role; },
+
+  /* ---- bus hooks ---- */
+  // True = message was signaling (or addressed elsewhere); consumed.
+  handle:function(d, fromCid){
+    if (!d || !fromCid) return false;
+    var k = d.kind || "";
+    if (k==="rtc-offer" || k==="rtc-answer" || k==="rtc-ice"){
+      if (d.to && d.to !== Bus.cid) return true;    // not for us
+      if (!this.enabled) return true;
+      if (k==="rtc-offer") this.onOffer(d, fromCid);
+      else if (k==="rtc-answer") this.onAnswer(d, fromCid);
+      else this.onIce(d);
+      return true;
+    }
+    // Pairing trigger: the host offers when a phone shows up. hello
+    // is the trigger; a first input covers a hello lost to timing.
+    if (this.enabled && this.role==="host" && (k==="hello" || k==="input"))
+      this.maybeOffer(fromCid);
+    return false;
+  },
+  // Fast path for Bus.send. Only stream kinds ride the channels;
+  // hello and signaling always stay on the bus.
+  trySend:function(payload){
+    if (!this.enabled || this.state!=="open") return false;
+    var ch = null;
+    if (payload.kind==="input" || payload.kind==="state") ch = this.chCtl;
+    else if (payload.kind==="event")
+      ch = (this.chEvt && this.chEvt.readyState==="open") ? this.chEvt : this.chCtl;
+    else return false;
+    if (!ch || ch.readyState!=="open") return false;
+    try{ ch.send(JSON.stringify(payload)); return true; }catch(e){ return false; }
+  },
+
+  /* ---- signaling writes ---- */
+  sig:function(kind, toCid, fields){
+    var p = {kind:kind, to:toCid, from:Bus.cid};
+    for (var k in fields) p[k] = fields[k];
+    Bus.sendRaw(p);
+  },
+  sendSdp:function(kind, toCid, sdp){
+    var probe = JSON.stringify({kind:kind, to:toCid, from:Bus.cid, sdp:sdp});
+    if (probe.length <= 7500){ this.sig(kind, toCid, {sdp:sdp}); return; }
+    var CH = 6000, n = Math.ceil(sdp.length / CH);
+    for (var i=0; i<n; i++)
+      this.sig(kind, toCid, {pi:i, pn:n, data:sdp.slice(i*CH, i*CH+CH)});
+  },
+  // Returns the full SDP, or null while chunk parts are still missing.
+  sdpIn:function(d, kind, fromCid){
+    if (typeof d.sdp === "string") return d.sdp;
+    if (typeof d.data === "string" && typeof d.pn === "number" && d.pn > 0){
+      var key = fromCid + ":" + kind;
+      var buf = this.sdpParts[key];
+      if (!buf){ buf = this.sdpParts[key] = {parts:{}, n:d.pn, got:0}; }
+      if (buf.parts[d.pi] === undefined){ buf.parts[d.pi] = d.data; buf.got++; }
+      if (buf.got < buf.n) return null;
+      var s = "";
+      for (var i=0; i<buf.n; i++) s += buf.parts[i] || "";
+      delete this.sdpParts[key];
+      return s;
+    }
+    return "";   // malformed: setRemoteDescription rejects, caller falls back
+  },
+
+  /* ---- peer lifecycle ---- */
+  maybeOffer:function(cid){
+    if (!this.enabled || this.role!=="host") return;
+    if (this.remote && this.remote!==cid && this.state!=="open" && this.state!=="connecting"){
+      // A different phone showed up: fresh attempt budget for it.
+      this.attempts = 0; this.wasOpen = false; this.state = "idle";
+    }
+    if (this.state!=="idle") return;
+    this.startOffer(cid);
+  },
+  startOffer:function(cid){
+    var self = this;
+    this.attempts++;
+    this.state = "connecting"; this.iceQ = [];
+    var pc = this.newPc(cid);
+    this.chCtl = pc.createDataChannel("ctl", {ordered:false, maxRetransmits:0});
+    this.chEvt = pc.createDataChannel("evt");
+    this.wireChannel(this.chCtl);
+    this.wireChannel(this.chEvt);
+    pc.createOffer().then(function(off){
+      return pc.setLocalDescription(off);
+    }).then(function(){
+      self.sendSdp("rtc-offer", cid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc offer", e); self.fail(); });
+    this.armTimer();
+  },
+  onOffer:function(d, fromCid){
+    if (this.role!=="ctl") return;
+    if (this.state==="open") return;                          // already direct
+    if (this.state==="connecting" && this.remote===fromCid) return;  // duplicate (bus mirrors)
+    var sdp = this.sdpIn(d, "rtc-offer", fromCid);
+    if (sdp===null) return;                                   // chunks still arriving
+    var self = this;
+    this.teardown();                                          // replace any half-open try
+    // NOTE: iceQ survives teardown on purpose — candidates that beat
+    // the offer here are for THIS session and flush after setRemote.
+    this.state = "connecting";
+    var pc = this.newPc(fromCid);
+    pc.ondatachannel = function(ev){
+      if (ev.channel.label==="ctl") self.chCtl = ev.channel; else self.chEvt = ev.channel;
+      self.wireChannel(ev.channel);
+    };
+    this.armTimer();
+    pc.setRemoteDescription({type:"offer", sdp:sdp}).then(function(){
+      self.flushIce();
+      return pc.createAnswer();
+    }).then(function(ans){
+      return pc.setLocalDescription(ans);
+    }).then(function(){
+      self.sendSdp("rtc-answer", fromCid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc answer", e); self.fail(); });
+  },
+  onAnswer:function(d, fromCid){
+    if (this.role!=="host" || !this.pc || this.state!=="connecting") return;
+    if (this.pc.signalingState==="stable") return;            // duplicate (bus mirrors)
+    var sdp = this.sdpIn(d, "rtc-answer", fromCid);
+    if (sdp===null) return;
+    var pc = this.pc, self = this;
+    pc.setRemoteDescription({type:"answer", sdp:sdp}).then(function(){
+      self.flushIce();
+    }).catch(function(e){ console.warn("rtc answer sr", e); });
+  },
+  onIce:function(d){
+    var c = null;
+    try{ c = JSON.parse(d.cand || "null"); }catch(e){}
+    if (!c) return;
+    if (this.pc && this.pc.remoteDescription && this.pc.remoteDescription.type){
+      var pc = this.pc;
+      pc.addIceCandidate(c).catch(function(){});
+    } else {
+      this.iceQ.push(c);      // remote description not set yet: queue
+    }
+  },
+  flushIce:function(){
+    if (!this.pc) return;
+    var pc = this.pc, q = this.iceQ; this.iceQ = [];
+    q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+  },
+  newPc:function(cid){
+    var self = this;
+    var pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    this.pc = pc; this.remote = cid;
+    pc.onicecandidate = function(ev){
+      if (ev.candidate) self.sig("rtc-ice", cid, {cand: JSON.stringify(ev.candidate.toJSON())});
+    };
+    pc.onconnectionstatechange = function(){
+      if (pc.connectionState==="failed") self.drop();
+    };
+    return pc;
+  },
+  wireChannel:function(ch){
+    var self = this;
+    ch.onopen = function(){ if (ch===self.chCtl) self.onOpen(); };
+    ch.onclose = function(){ self.drop(); };
+    ch.onmessage = function(ev){
+      var d = null;
+      try{ d = JSON.parse(ev.data); }catch(e){ return; }
+      if (d){ d._from = self.remote; Bus.deliver(d, self.remote); }
+    };
+  },
+  onOpen:function(){
+    this.state = "open"; this.wasOpen = true;
+    if (this.timer){ clearTimeout(this.timer); this.timer = null; }
+    this.setFast(true);
+  },
+  setFast:function(on){
+    Bus.fast = on;
+    try{ document.body.classList.toggle("rtc", !!on); }catch(e){}
+  },
+  armTimer:function(){
+    var self = this;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(function(){
+      self.timer = null;
+      if (self.state==="connecting") self.fail();
+    }, RTC_TIMEOUT_MS);
+  },
+  // Handshake never completed: abandon WebRTC, bus carries on.
+  fail:function(){
+    this.teardown();
+    if (this.role==="host") this.state = "dead";
+  },
+  // A live (or connecting) peer connection failed or closed.
+  drop:function(){
+    if (!this.pc) return;                    // already torn down
+    var wasOpen = this.state==="open";
+    var cid = this.remote;
+    this.teardown();
+    if (this.role!=="host") return;          // phone waits for a re-offer
+    if (wasOpen && this.attempts < RTC_MAX_ATTEMPTS && cid){
+      var self = this;
+      setTimeout(function(){
+        if (self.state==="idle" && !self.pc) self.startOffer(cid);
+      }, RTC_RETRY_DELAY_MS);
+    } else {
+      this.state = "dead";                    // session stays on Firestore
+    }
+  },
+  teardown:function(){
+    if (this.timer){ clearTimeout(this.timer); this.timer = null; }
+    this.setFast(false);
+    var pc = this.pc, a = this.chCtl, b = this.chEvt;
+    this.pc = null; this.chCtl = null; this.chEvt = null;
+    if (this.state!=="dead") this.state = "idle";
+    // Refs are nulled before close() so the onclose -> drop() that
+    // follows sees no live peer and stays out of the way.
+    try{ if (a) a.close(); }catch(e){}
+    try{ if (b) b.close(); }catch(e){}
+    try{ if (pc) pc.close(); }catch(e){}
   }
 };
 </script>
@@ -351,18 +636,22 @@ if (joinCode) {
     var now = Date.now();
     // Cost guard: quantize to 0.02 steps before comparing, so sensor
     // jitter while holding a steady tilt reads as "unchanged" and sends
-    // nothing. Ceiling 10 Hz while actually moving; 2s heartbeat at rest.
-    // Fire/selection ride along: booleans and weapon keys only change the
-    // snapshot when they actually change, so gating is unaffected.
+    // nothing. Ceiling 10 Hz while actually moving on the Firestore bus
+    // (its cost guard); ~30 Hz once WebRTC direct connect is live, since
+    // data-channel sends are free — Bus.fast flips with the transport,
+    // so a fallback to Firestore restores the 10 Hz ceiling by itself.
+    // 2s heartbeat at rest either way. Fire/selection ride along:
+    // booleans and weapon keys only change the snapshot when they
+    // actually change, so gating is unaffected.
     var payload = {kind:'input', pitch:+cState.pitch.toFixed(2), roll:+cState.roll.toFixed(2), throttle:+cState.throttle.toFixed(2),
                    fireL:cState.fireL, fireR:cState.fireR, selL:cState.selL, selR:cState.selR};
     var snap = JSON.stringify(payload);
     if (!force && snap===lastSent && now-lastSendT<2000) return;
-    if (!force && now-lastSendT<100) return;
+    if (!force && now-lastSendT < (Bus.fast ? 33 : 100)) return;
     lastSent = snap; lastSendT = now;
     Bus.send(payload);
   }
-  setInterval(function(){ push(false); }, 100);
+  setInterval(function(){ push(false); }, 33);
   Bus.send({kind:'hello'});
 
   /* --- weapon stations: wheel around a fire button, per side ---

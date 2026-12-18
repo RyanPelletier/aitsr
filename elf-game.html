@@ -80,6 +80,8 @@
       <tr><td class="k">W, W (hold)</td><td>Double-tap W, keep holding to sprint</td></tr>
       <tr><td class="k">Space</td><td>Jump</td></tr>
       <tr><td class="k">Space + sprint</td><td>Vault roots &amp; low logs as you reach them</td></tr>
+      <tr><td class="k">Q</td><td>Slide while sprinting — duck under low logs &amp; branches</td></tr>
+      <tr><td class="k">Walk into a tree</td><td>Climb it — W/S up &amp; down, A/D around, Space lets go</td></tr>
       <tr><td class="k">E</td><td>Pick up a mushroom</td></tr>
       <tr><td class="k">Drag mouse</td><td>Orbit camera</td></tr>
     </table>
@@ -121,6 +123,13 @@ const PICKUP_DIST     = 1.45;
 const WORLD_RADIUS    = 68;     // soft play boundary
 const BLOOM_DAY       = 0.35;
 const BLOOM_NIGHT     = 0.95;
+const STEP_HEIGHT     = 0.38;   // obstacles at/below this above the feet are stepped onto, not walls
+const ELF_RADIUS      = 0.34;   // horizontal collision radius
+const STAND_HEIGHT    = 1.15;   // collision height standing/walking
+const SLIDE_HEIGHT    = 0.55;   // collision height while sliding (ducks under low obstacles)
+const CLIMB_SPEED     = 2.6;    // trunk/vine climbing speed
+const SLIDE_DUR       = 0.9;    // seconds
+const SLIDE_FRICTION  = 1.7;    // exponential speed decay while sliding
 
 /* Seeded RNG so the forest layout is the same every visit */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -233,6 +242,9 @@ function groundH(x, z){
 
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 const vaultables = [];   // { ax,az, bx,bz, halfWidth, topY } — segments the elf can vault
+const circles    = [];   // { x, z, r?, radiusAt?, topY, surface, climb? } — round blockers: trunks, rocks, stems, vines
+const solidSegs  = [];   // { ax,az, bx,bz, halfWidth, bottomY, topY } — solid segments: roots, logs, slide-under bands
+const branches   = [];   // { ax,az, bx,bz, halfWidth, topYa, topYb } — walkable canopy branches
 
 /* ---- Ground ---- */
 {
@@ -264,8 +276,13 @@ const leafMat2 = new THREE.MeshStandardMaterial({ color:0x527a3a, roughness:0.9 
 const rockMat  = new THREE.MeshStandardMaterial({ color:0x7d7f7a, roughness:0.95, flatShading:true });
 const mossMat  = new THREE.MeshStandardMaterial({ color:0x59773d, roughness:1 });
 
-/* ---- Towering trees + decorative base roots ---- */
-const treePositions = [];
+/* ---- Towering trees: climbable trunks, base roots, canopy, walkable branches ---- */
+const trees = [];
+function trunkRadiusAt(tr, worldY){
+  const localH = (worldY - tr.baseY) / tr.s;
+  const f = THREE.MathUtils.clamp((localH + 1) / 46, 0, 1);
+  return tr.s * (2.6 - f * (2.6 - 1.6));   // trunk geometry tapers 2.6 → 1.6 over its height
+}
 {
   const trunkGeo = new THREE.CylinderGeometry(1.6, 2.6, 46, 9, 1);
   const rootGeo  = new THREE.CylinderGeometry(0.22, 0.5, 4.4, 6);
@@ -275,8 +292,9 @@ const treePositions = [];
     const dist = rr(20, 58);
     const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
     if (Math.hypot(x, z) < 14) continue;
-    treePositions.push({x, z});
     const y = groundH(x, z), s = rr(0.85, 1.5);
+    const tr = { x, z, s, baseY: y - 0.4, branches: [] };
+    trees.push(tr);
     const tree = new THREE.Group();
     const trunk = new THREE.Mesh(trunkGeo, barkMat);
     trunk.position.y = 22; trunk.castShadow = true; trunk.receiveShadow = true;
@@ -288,6 +306,30 @@ const treePositions = [];
       root.rotation.set(Math.sin(ra)*0.85, 0, -Math.cos(ra)*0.85);
       root.castShadow = true;
       tree.add(root);
+    }
+    /* walkable branches: 2–3 per tree, inner end embedded in the trunk */
+    const branchHeights = [8.5, 12.5, 16.5];
+    const nBr = 2 + (rand() > 0.5 ? 1 : 0);
+    const localBranches = [];
+    for (let bI=0;bI<nBr;bI++){
+      const ba = rand()*Math.PI*2 + bI*2.1;
+      const bY = branchHeights[bI] + rr(-0.8, 0.8);
+      const L = rr(4.2, 6.5), rise = rr(0.4, 1.1), rb = rr(0.42, 0.55);
+      const dx = Math.cos(ba), dz = Math.sin(ba);
+      const p0 = new THREE.Vector3(dx*1.0, bY, dz*1.0);
+      const p1 = new THREE.Vector3(dx*(1.0 + L), bY + rise, dz*(1.0 + L));
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(rb*0.78, rb, p0.distanceTo(p1), 7), barkMat);
+      br.position.copy(p0).add(p1).multiplyScalar(0.5);
+      br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+      br.castShadow = true; br.receiveShadow = true;
+      tree.add(br);
+      const puff = new THREE.Mesh(blobGeo, rand() > 0.5 ? leafMat : leafMat2);
+      const ps = rr(1.7, 2.6);
+      puff.scale.set(ps, ps*0.62, ps);
+      puff.position.copy(p1); puff.position.y += 0.5;
+      puff.castShadow = true;
+      tree.add(puff);
+      localBranches.push({ p0, p1, rb });
     }
     const blobs = 4 + Math.floor(rand()*2);
     for (let bI=0;bI<blobs;bI++){
@@ -302,6 +344,50 @@ const treePositions = [];
     tree.scale.setScalar(s);
     tree.rotation.y = rand()*Math.PI*2;
     worldGroup.add(tree);
+    tree.updateMatrixWorld(true);
+    for (const lb of localBranches){
+      const w0 = tree.localToWorld(lb.p0.clone());
+      const w1 = tree.localToWorld(lb.p1.clone());
+      const rec = { ax: w0.x, az: w0.z, bx: w1.x, bz: w1.z,
+        topYa: w0.y + lb.rb * s, topYb: w1.y + lb.rb * s, halfWidth: lb.rb * s + 0.20 };
+      branches.push(rec); tr.branches.push(rec);
+    }
+    /* trunk collider — solid at every height, radius follows the taper, and climbable */
+    circles.push({ x, z, topY: Infinity, surface: false,
+      climb: { cx: x, cz: z, maxY: tr.baseY + 33 * s, radiusAt: wy => trunkRadiusAt(tr, wy) },
+      radiusAt: wy => trunkRadiusAt(tr, wy) });
+  }
+}
+
+/* ---- Hanging vines: climbable lines dropping from low branches ---- */
+const vines = [];
+{
+  const vineMat = new THREE.MeshStandardMaterial({ color:0x4d7038, roughness:0.9 });
+  const leafGeo = new THREE.IcosahedronGeometry(0.16, 0);
+  for (const ti of [1, 4, 7, 10, 13]){
+    const tr = trees[ti % trees.length];
+    if (!tr || !tr.branches.length) continue;
+    const b = tr.branches[0];
+    const mx = (b.ax + b.bx)/2, mz = (b.az + b.bz)/2;
+    const topY = (b.topYa + b.topYb)/2;
+    let px = -(b.bz - b.az), pz = (b.bx - b.ax);
+    const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+    const vx = mx + px * (b.halfWidth + 0.35), vz = mz + pz * (b.halfWidth + 0.35);
+    const botY = groundH(vx, vz) + 0.35;
+    const len = Math.max(1, topY - botY);
+    const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, len, 6), vineMat);
+    vine.position.set(vx, botY + len/2, vz);
+    vine.castShadow = true;
+    worldGroup.add(vine);
+    for (let li=0; li<4; li++){
+      const leaf = new THREE.Mesh(leafGeo, leafMat2);
+      leaf.position.set(vx + rr(-0.14, 0.14), botY + len * rr(0.15, 0.95), vz + rr(-0.14, 0.14));
+      leaf.scale.setScalar(rr(0.7, 1.3));
+      worldGroup.add(leaf);
+    }
+    vines.push({ x: vx, z: vz, topY, bottomY: botY });
+    circles.push({ x: vx, z: vz, r: 0.16, topY, surface: false,
+      climb: { cx: vx, cz: vz, maxY: topY, radiusAt: () => 0.16 } });
   }
 }
 
@@ -313,10 +399,19 @@ function makeLyingCylinder(r, len, mat){
   return m;
 }
 function addVaultable(cx, cz, angle, len, halfWidth, topY){
-  vaultables.push({
+  const seg = {
     ax: cx - Math.cos(angle)*len/2, az: cz - Math.sin(angle)*len/2,
     bx: cx + Math.cos(angle)*len/2, bz: cz + Math.sin(angle)*len/2,
     halfWidth, topY,
+  };
+  vaultables.push(seg);
+  solidSegs.push({ ...seg, bottomY: -Infinity });   // vaultables are solid blockers too
+}
+function addSolidSeg(cx, cz, angle, len, halfWidth, bottomY, topY){
+  solidSegs.push({
+    ax: cx - Math.cos(angle)*len/2, az: cz - Math.sin(angle)*len/2,
+    bx: cx + Math.cos(angle)*len/2, bz: cz + Math.sin(angle)*len/2,
+    halfWidth, bottomY, topY,
   });
 }
 
@@ -350,7 +445,47 @@ for (let i=0;i<4;i++){
   worldGroup.add(cap);
   addVaultable(x, z, ang, len, r, gy + r*1.28);
 }
-{ // one big mossy log — too tall to vault, just scenery
+/* ---- Slide-under obstacles: raised logs + a low branch.
+        They block a standing elf (band above slide height) but a slide passes under. ---- */
+function addSupportRock(x, z){
+  const gy = groundH(x, z);
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), rockMat);
+  rock.scale.set(1, 0.78, 1);
+  rock.position.set(x, gy + 0.28, z);
+  rock.rotation.y = rand()*Math.PI;
+  rock.castShadow = true; rock.receiveShadow = true;
+  worldGroup.add(rock);
+  circles.push({ x, z, r: 0.74, topY: gy + 0.9, surface: true });
+}
+function addRaisedLog(cx, cz, ang){
+  const gy = groundH(cx, cz);
+  const r = 0.32, len = 5.5;
+  const log = makeLyingCylinder(r, len, barkMat);
+  log.position.set(cx, gy + 1.02, cz);
+  log.rotation.y = -ang;
+  worldGroup.add(log);
+  const dx = Math.cos(ang), dz = Math.sin(ang);
+  addSupportRock(cx - dx*(len/2 - 0.4), cz - dz*(len/2 - 0.4));
+  addSupportRock(cx + dx*(len/2 - 0.4), cz + dz*(len/2 - 0.4));
+  addSolidSeg(cx, cz, ang, len, r + 0.03, gy + 0.68, gy + 1.36);   // clearance band: slide (0.55) fits, standing (1.15) doesn't
+}
+function addLowBranch(cx, cz, ang){
+  const gy = groundH(cx, cz);
+  const r = 0.2, len = 6;
+  const br = makeLyingCylinder(r, len, barkDark);
+  br.position.set(cx, gy + 1.02, cz);
+  br.rotation.y = -ang;
+  worldGroup.add(br);
+  const dx = Math.cos(ang), dz = Math.sin(ang);
+  addSupportRock(cx - dx*(len/2 - 0.3), cz - dz*(len/2 - 0.3));
+  addSupportRock(cx + dx*(len/2 - 0.3), cz + dz*(len/2 - 0.3));
+  addSolidSeg(cx, cz, ang, len, r + 0.04, gy + 0.78, gy + 1.26);
+}
+addRaisedLog(8, -6, 0.4);
+addRaisedLog(-11, 19, 1.2);
+addLowBranch(20, 13, -0.5);
+
+{ // one big mossy log — too tall to vault; solid scenery
   const x = -19, z = -14, gy = groundH(x, z);
   const log = makeLyingCylinder(0.85, 11, barkMat);
   log.position.set(x, gy + 0.35, z); log.rotation.y = 0.7;
@@ -359,6 +494,7 @@ for (let i=0;i<4;i++){
   moss.rotation.z = Math.PI/2; moss.rotation.y = 0.7;
   moss.position.set(x, gy + 0.35, z);
   worldGroup.add(moss);
+  addSolidSeg(x, z, -0.7, 11, 0.9, -Infinity, gy + 1.22);   // rotation.y=0.7 → axis angle −0.7 in segment convention
 }
 
 /* ---- Rocks: low ones vaultable, tall ones scenery ---- */
@@ -378,6 +514,8 @@ for (let i=0;i<4;i++){
     const topY = gy + s*0.18 + s*0.62;
     if (topY - gy <= VAULT_MAX_HEIGHT)   // low rock → vaultable (treat as a point-ish segment)
       addVaultable(x, z, rand()*Math.PI, s*0.9, s*0.7, topY);
+    else                                  // tall rock → solid round blocker with a standable top
+      circles.push({ x, z, r: s*1.12, topY, surface: true });
   }
 }
 
@@ -397,6 +535,7 @@ function giantMushroom(x, z, s, capColor, glowColor){
   g.position.set(x, gy - 0.15, z);
   g.rotation.y = rand()*Math.PI*2;
   worldGroup.add(g);
+  circles.push({ x, z, r: 0.8*s, topY: Infinity, surface: false });   // stem blocks movement
   return g;
 }
 giantMushroom( 16, -22, 1.5, 0xb84a32, null);
@@ -481,59 +620,267 @@ let moteGeo, moteMat;
 }
 
 /* ================================================================
-   THE ELF — primitives, procedural run cycle
+   THE ELF — detailed character build, procedural animation
 ================================================================ */
 const elf = new THREE.Group();          // world position + facing
 const elfBody = new THREE.Group();      // bob / vault pitch live here
 elf.add(elfBody); scene.add(elf);
 
+/* ---- Procedural canvas textures (generated at load — the game stays one file) ---- */
+function canvasTex(size, draw, { srgb = true, repeat = 1 } = {}){
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/* Subtle normal map from a soft blobby height field — cheap cloth/leather grain */
+function noiseNormalTex(size, blobs, strength){
+  const h = new Float32Array(size * size);
+  for (let i=0;i<blobs;i++){
+    const cx = Math.random()*size, cy = Math.random()*size, r = 5 + Math.random()*16, a = 0.5 + Math.random()*0.5;
+    const x0 = Math.floor(cx - r), x1 = Math.ceil(cx + r), y0 = Math.floor(cy - r), y1 = Math.ceil(cy + r);
+    for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++){
+      const wx = ((x % size) + size) % size, wy = ((y % size) + size) % size;
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < r) h[wy*size + wx] += a * Math.cos(d / r * Math.PI * 0.5);
+    }
+  }
+  return canvasTex(size, (ctx) => {
+    const img = ctx.createImageData(size, size);
+    for (let y=0;y<size;y++) for (let x=0;x<size;x++){
+      const xm = (x - 1 + size) % size, xp = (x + 1) % size, ym = (y - 1 + size) % size, yp = (y + 1) % size;
+      const dx = (h[y*size + xp] - h[y*size + xm]) * strength;
+      const dy = (h[yp*size + x] - h[ym*size + x]) * strength;
+      const inv = 1 / Math.hypot(dx, dy, 1), o = (y*size + x) * 4;
+      img.data[o]     = (-dx * inv * 0.5 + 0.5) * 255;
+      img.data[o + 1] = ( dy * inv * 0.5 + 0.5) * 255;
+      img.data[o + 2] = (inv * 0.5 + 0.5) * 255;
+      img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }, { srgb:false });
+}
+const fabricTex = canvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#dedede'; ctx.fillRect(0, 0, s, s);
+  for (let y=0; y<s; y+=3){ ctx.fillStyle = `rgba(60,60,60,${0.05 + ((y/3) % 2) * 0.05})`; ctx.fillRect(0, y, s, 1); }
+  for (let x=0; x<s; x+=3){ ctx.fillStyle = `rgba(255,255,255,${0.04 + ((x/3) % 2) * 0.04})`; ctx.fillRect(x, 0, 1, s); }
+  for (let i=0;i<2200;i++){
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(Math.random()*s, Math.random()*s, 1.4, 1.4);
+  }
+}, { repeat: 2 });
+const fabricNrm = noiseNormalTex(256, 90, 0.55); fabricNrm.repeat.set(2, 2);
+const woodTex = canvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#b9906a'; ctx.fillRect(0, 0, s, s);
+  for (let i=0;i<46;i++){
+    const x0 = Math.random()*s, dark = Math.random() < 0.75;
+    ctx.strokeStyle = dark ? `rgba(96,64,32,${0.12 + Math.random()*0.22})` : `rgba(226,196,150,${0.10 + Math.random()*0.14})`;
+    ctx.lineWidth = 0.6 + Math.random()*2.2;
+    ctx.beginPath();
+    for (let y=0; y<=s; y+=8){
+      const x = x0 + Math.sin(y * 0.045 + i * 1.7) * 3.2 + Math.sin(y * 0.013 + i) * 2.0;
+      y === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  for (let i=0;i<3;i++){
+    const kx = Math.random()*s, ky = Math.random()*s;
+    for (let r=7; r>1; r-=2){
+      ctx.strokeStyle = 'rgba(80,52,26,0.35)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(kx, ky, r * 0.7, r, 0.3, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+});
+const leatherTex = canvasTex(256, (ctx, s) => {
+  ctx.fillStyle = '#d8c6ac'; ctx.fillRect(0, 0, s, s);
+  for (let i=0;i<5200;i++){
+    ctx.fillStyle = Math.random() < 0.55 ? 'rgba(120,88,52,0.07)' : 'rgba(255,246,230,0.06)';
+    ctx.fillRect(Math.random()*s, Math.random()*s, 1.6, 1.6);
+  }
+  for (let i=0;i<9;i++){
+    ctx.strokeStyle = 'rgba(105,74,40,0.13)'; ctx.lineWidth = 1 + Math.random();
+    const y0 = Math.random()*s;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    ctx.bezierCurveTo(s*0.3, y0 + (Math.random()*28 - 14), s*0.7, y0 + (Math.random()*28 - 14), s, y0 + (Math.random()*20 - 10));
+    ctx.stroke();
+  }
+});
+const leatherNrm = noiseNormalTex(256, 130, 0.8);
+
+/* ---- The detailed elf. Rig contract preserved: legL/legR hip pivots at y 0.42,
+        armL/armR shoulder pivots at y 0.78, elfBody carries bob/pitch, staff on armR. ---- */
+const HEAD_Y = 0.88, ARM_Y = 0.78;
 let legL, legR, armL, armR, staffOrbMat;
+let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
 {
-  const skin = new THREE.MeshStandardMaterial({ color:0xf2c9a0, roughness:0.7 });
-  const tunic = new THREE.MeshStandardMaterial({ color:0x4a7c3a, roughness:0.85 });
-  const tunicD = new THREE.MeshStandardMaterial({ color:0x38602c, roughness:0.85 });
-  const brown = new THREE.MeshStandardMaterial({ color:0x6b4a2c, roughness:0.9 });
+  const skinMat     = new THREE.MeshStandardMaterial({ color:0xf2c9a0, roughness:0.55 });
+  const skinPink    = new THREE.MeshStandardMaterial({ color:0xeab88e, roughness:0.6 });
+  const cheekMat    = new THREE.MeshStandardMaterial({ color:0xf0a184, roughness:0.9 });
+  const eyeMat      = new THREE.MeshStandardMaterial({ color:0x2a1a10, roughness:0.25 });
+  const eyeShineMat = new THREE.MeshBasicMaterial({ color:0xffffff });
+  const mouthMat    = new THREE.MeshStandardMaterial({ color:0x8a5a3c, roughness:0.7 });
+  const hairMat     = new THREE.MeshStandardMaterial({ color:0x9c5a28, roughness:0.9 });
+  const tunicMat    = new THREE.MeshStandardMaterial({ color:0x55803f, map:fabricTex, normalMap:fabricNrm,
+                        normalScale:new THREE.Vector2(0.35, 0.35), roughness:0.9, side:THREE.DoubleSide });
+  const tunicDark   = new THREE.MeshStandardMaterial({ color:0x3c612c, map:fabricTex, normalMap:fabricNrm,
+                        normalScale:new THREE.Vector2(0.35, 0.35), roughness:0.9 });
+  const cloakMat    = new THREE.MeshStandardMaterial({ color:0x2f5226, map:fabricTex, normalMap:fabricNrm,
+                        normalScale:new THREE.Vector2(0.35, 0.35), roughness:0.95 });
+  const trimMat     = new THREE.MeshStandardMaterial({ color:0xe8cf8f, map:fabricTex, roughness:0.75 });
+  const leggingMat  = new THREE.MeshStandardMaterial({ color:0x8a6a3c, map:fabricTex, roughness:0.9 });
+  const leatherMat  = new THREE.MeshStandardMaterial({ color:0x7d5a34, map:leatherTex, normalMap:leatherNrm,
+                        normalScale:new THREE.Vector2(0.4, 0.4), roughness:0.75 });
+  const leatherDark = new THREE.MeshStandardMaterial({ color:0x5a3e22, map:leatherTex, normalMap:leatherNrm,
+                        normalScale:new THREE.Vector2(0.4, 0.4), roughness:0.8 });
+  const woodMat     = new THREE.MeshStandardMaterial({ map:woodTex, bumpMap:woodTex, bumpScale:0.3, roughness:0.8 });
+  const goldMat     = new THREE.MeshStandardMaterial({ color:0xd9a83e, metalness:0.85, roughness:0.35 });
+  const featherMat  = new THREE.MeshStandardMaterial({ color:0xd8542e, roughness:0.8 });
+  const featherMat2 = new THREE.MeshStandardMaterial({ color:0xf2a03c, roughness:0.8 });
   const mk = (geo, mat, x, y, z, parent) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
     m.castShadow = true; (parent || elfBody).add(m); return m;
   };
-  // legs (pivot at hip, y≈0.42)
-  const legGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.34, 6);
+
+  /* ---- legs: russet leggings + curled-toe boots (pivot at the hip, y 0.42) ---- */
+  const legGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.30, 7);
   legL = new THREE.Group(); legL.position.set(-0.09, 0.42, 0); elfBody.add(legL);
   legR = new THREE.Group(); legR.position.set( 0.09, 0.42, 0); elfBody.add(legR);
-  mk(legGeo, brown, 0, -0.17, 0, legL); mk(legGeo, brown, 0, -0.17, 0, legR);
-  mk(new THREE.BoxGeometry(0.11, 0.07, 0.2), brown, 0, -0.35, 0.04, legL);
-  mk(new THREE.BoxGeometry(0.11, 0.07, 0.2), brown, 0, -0.35, 0.04, legR);
-  // body (tunic)
-  mk(new THREE.CylinderGeometry(0.155, 0.23, 0.42, 8), tunic, 0, 0.62, 0);
-  mk(new THREE.TorusGeometry(0.185, 0.028, 6, 12), brown, 0, 0.47, 0)
-    .rotation.x = Math.PI/2;
-  // arms (pivot at shoulder, y≈0.78)
-  const armGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.32, 6);
-  armL = new THREE.Group(); armL.position.set(-0.21, 0.78, 0); elfBody.add(armL);
-  armR = new THREE.Group(); armR.position.set( 0.21, 0.78, 0); elfBody.add(armR);
-  mk(armGeo, tunicD, 0, -0.15, 0, armL); mk(armGeo, tunicD, 0, -0.15, 0, armR);
-  mk(new THREE.SphereGeometry(0.055, 8, 6), skin, 0, -0.32, 0, armL);
-  mk(new THREE.SphereGeometry(0.055, 8, 6), skin, 0, -0.32, 0, armR);
-  // head, ears, hat
-  mk(new THREE.SphereGeometry(0.17, 12, 10), skin, 0, 1.0, 0);
-  const earGeo = new THREE.ConeGeometry(0.05, 0.22, 6);
-  const earL = mk(earGeo, skin, -0.19, 1.05, 0); earL.rotation.z =  1.85;
-  const earR = mk(earGeo, skin,  0.19, 1.05, 0); earR.rotation.z = -1.85;
-  const hat = mk(new THREE.ConeGeometry(0.20, 0.42, 10), tunicD, 0, 1.28, 0);
-  hat.rotation.z = 0.10;
-  mk(new THREE.TorusGeometry(0.20, 0.03, 6, 14), tunicD, 0, 1.09, 0).rotation.x = Math.PI/2;
-  // staff in the right hand (prop only this phase — lightning comes later)
+  for (const leg of [legL, legR]){
+    mk(legGeo, leggingMat, 0, -0.15, 0, leg);
+    const boot = new THREE.Group(); boot.position.set(0, -0.27, 0); leg.add(boot);
+    mk(new THREE.CylinderGeometry(0.068, 0.078, 0.13, 7), leatherMat, 0, -0.03, 0, boot);
+    const foot = mk(new THREE.SphereGeometry(1, 10, 8), leatherMat, 0, -0.105, 0.035, boot);
+    foot.scale.set(0.072, 0.05, 0.125);
+    const toe = mk(new THREE.ConeGeometry(0.034, 0.12, 7), leatherMat, 0, -0.10, 0.15, boot);
+    toe.rotation.x = 1.05;                                   // curled toe, tipped up
+    mk(new THREE.SphereGeometry(0.017, 6, 5), goldMat, 0, -0.068, 0.205, boot);   // toe bell
+  }
+
+  /* ---- torso: lathe-turned tunic, collar + hem trim, belt, buckle, pouch, cloak ---- */
+  const tunicPts = [
+    [0.248, 0.375], [0.238, 0.44], [0.178, 0.56], [0.170, 0.62],
+    [0.188, 0.74], [0.178, 0.80], [0.105, 0.862], [0.058, 0.885],
+  ].map(p => new THREE.Vector2(p[0], p[1]));
+  tunicMesh = mk(new THREE.LatheGeometry(tunicPts, 12), tunicMat, 0, 0, 0);
+  mk(new THREE.TorusGeometry(0.088, 0.026, 6, 12), trimMat, 0, 0.862, 0).rotation.x = Math.PI/2;   // collar
+  mk(new THREE.TorusGeometry(0.240, 0.020, 6, 14), trimMat, 0, 0.415, 0).rotation.x = Math.PI/2;   // hem trim
+  mk(new THREE.CylinderGeometry(0.215, 0.232, 0.075, 12), leatherMat, 0, 0.515, 0);                 // belt
+  mk(new THREE.BoxGeometry(0.075, 0.055, 0.022), goldMat, 0, 0.515, 0.222);                         // buckle
+  mk(new THREE.BoxGeometry(0.045, 0.028, 0.026), leatherDark, 0, 0.515, 0.222);
+  const pouch = mk(new THREE.SphereGeometry(1, 9, 7), leatherMat, -0.185, 0.455, 0.055);
+  pouch.scale.set(0.075, 0.095, 0.06);
+  const flap = mk(new THREE.SphereGeometry(1, 9, 6), leatherDark, -0.185, 0.50, 0.055);
+  flap.scale.set(0.078, 0.05, 0.063);
+  mk(new THREE.SphereGeometry(0.016, 6, 5), goldMat, -0.185, 0.472, 0.112);                        // pouch button
+  const cloak = mk(new THREE.ConeGeometry(0.30, 0.58, 9), cloakMat, 0, 0.585, -0.13);
+  cloak.rotation.x = 0.20;                                   // shoulders hug the neck, hem flares back
+  mk(new THREE.SphereGeometry(0.02, 6, 5), goldMat, 0, 0.845, 0.105);                               // cloak clasp
+
+  /* ---- arms: flared sleeves, cuffs, hands (pivot at the shoulder, y 0.78) ---- */
+  const armGeo = new THREE.CylinderGeometry(0.048, 0.062, 0.30, 7);
+  armL = new THREE.Group(); armL.position.set(-0.21, ARM_Y, 0); elfBody.add(armL);
+  armR = new THREE.Group(); armR.position.set( 0.21, ARM_Y, 0); elfBody.add(armR);
+  for (const arm of [armL, armR]){
+    mk(armGeo, tunicDark, 0, -0.14, 0, arm);
+    mk(new THREE.TorusGeometry(0.058, 0.016, 6, 10), trimMat, 0, -0.27, 0, arm).rotation.x = Math.PI/2;
+    const hand = mk(new THREE.SphereGeometry(0.05, 8, 7), skinMat, 0, -0.315, 0, arm);
+    hand.scale.set(0.95, 1.15, 0.95);
+    mk(new THREE.SphereGeometry(0.02, 6, 5), skinMat, 0, -0.30, 0.042, arm);                       // thumb
+  }
+
+  /* ---- head (group pivots at the neck so breathing can bob it) ---- */
+  headG = new THREE.Group(); headG.position.set(0, HEAD_Y, 0); elfBody.add(headG);
+  const H = (geo, mat, x, y, z) => mk(geo, mat, x, y, z, headG);
+  H(new THREE.SphereGeometry(0.17, 18, 14), skinMat, 0, 0.12, 0);
+  // hair: cap shell pushed back/up so a fringe shows, plus sideburn tufts + fringe bumps
+  const hairCap = H(new THREE.SphereGeometry(0.179, 16, 12, 0, Math.PI*2, 0, Math.PI*0.42), hairMat, 0, 0.15, -0.025);
+  hairCap.scale.set(1, 0.9, 1);
+  for (const sd of [-1, 1]){
+    const tuft = H(new THREE.SphereGeometry(0.085, 8, 6), hairMat, sd * 0.148, 0.085, 0.055);
+    tuft.scale.set(0.38, 0.85, 0.62);
+  }
+  for (const fx of [-0.07, 0, 0.07]){
+    const bump = H(new THREE.SphereGeometry(0.05, 7, 6), hairMat, fx, 0.195, 0.155);
+    bump.scale.set(0.62, 0.35, 0.4);
+  }
+  // eyes with highlights — grouped so a blink can squash them shut
+  for (const sd of [-1, 1]){
+    const eg = new THREE.Group(); eg.position.set(sd * 0.064, 0.150, 0.148); headG.add(eg);
+    mk(new THREE.SphereGeometry(0.0215, 8, 7), eyeMat, 0, 0, 0, eg);
+    mk(new THREE.SphereGeometry(0.0075, 6, 5), eyeShineMat, 0.007, 0.008, 0.016, eg);
+    if (sd < 0) eyeLG = eg; else eyeRG = eg;
+    const brow = H(new THREE.BoxGeometry(0.056, 0.013, 0.014), hairMat, sd * 0.066, 0.188, 0.143);
+    brow.rotation.z = -sd * 0.14; brow.rotation.x = -0.25;
+  }
+  H(new THREE.SphereGeometry(0.020, 7, 6), skinPink, 0, 0.115, 0.166).scale.set(0.9, 0.8, 0.9);   // nose
+  const smile = H(new THREE.TorusGeometry(0.042, 0.0062, 6, 14, Math.PI * 0.75), mouthMat, 0, 0.082, 0.152);
+  smile.rotation.z = Math.PI + (Math.PI - Math.PI * 0.75) / 2; smile.rotation.x = -0.22;
+  for (const sd of [-1, 1]){
+    const cheek = H(new THREE.SphereGeometry(0.032, 8, 6), cheekMat, sd * 0.098, 0.088, 0.126);
+    cheek.scale.set(1, 0.7, 0.45);
+  }
+  // ears: groups at the base so a twitch can flick them
+  earL = new THREE.Group(); earL.position.set(-0.155, 0.175, 0); headG.add(earL);
+  earR = new THREE.Group(); earR.position.set( 0.155, 0.175, 0); headG.add(earR);
+  earL.rotation.z =  0.55; earR.rotation.z = -0.55;
+  earL.userData.baseZ =  0.55; earR.userData.baseZ = -0.55;
+  for (const ear of [earL, earR]){
+    const cone = mk(new THREE.ConeGeometry(0.052, 0.24, 7), skinMat, 0, 0.10, 0, ear);
+    cone.scale.set(1, 1, 0.55);
+    const inner = mk(new THREE.ConeGeometry(0.030, 0.15, 6), skinPink, 0, 0.085, 0.022, ear);
+    inner.scale.set(1, 1, 0.4);
+  }
+  // hat: brim disc, band, two-piece cone with a flopped tip, feather, acorn button
+  const hatG = new THREE.Group(); hatG.position.set(0, 0.205, 0); headG.add(hatG);
+  const HG = (geo, mat, x, y, z) => mk(geo, mat, x, y, z, hatG);
+  HG(new THREE.CylinderGeometry(0.205, 0.222, 0.030, 14), tunicDark, 0, 0, 0);
+  HG(new THREE.TorusGeometry(0.178, 0.020, 6, 14), trimMat, 0, 0.045, 0).rotation.x = Math.PI/2;
+  HG(new THREE.ConeGeometry(0.185, 0.30, 12), tunicDark, 0, 0.165, 0);
+  const tipG = new THREE.Group(); tipG.position.set(0, 0.30, 0); tipG.rotation.z = -0.52; hatG.add(tipG);
+  mk(new THREE.ConeGeometry(0.105, 0.27, 10), tunicDark, 0, 0.10, 0, tipG);
+  mk(new THREE.SphereGeometry(0.030, 7, 6), trimMat, 0, 0.245, 0, tipG);
+  const feather = new THREE.Group();
+  feather.position.set(0.165, 0.05, 0.03); feather.rotation.z = -0.55; feather.rotation.x = 0.15;
+  hatG.add(feather);
+  const f1 = mk(new THREE.ConeGeometry(0.034, 0.24, 5), featherMat, 0, 0.11, 0, feather);
+  f1.scale.set(1, 1, 0.32);
+  const f2 = mk(new THREE.ConeGeometry(0.024, 0.16, 5), featherMat2, 0.012, 0.09, 0.008, feather);
+  f2.scale.set(1, 1, 0.3);
+  HG(new THREE.SphereGeometry(0.027, 7, 6), leatherDark, 0, 0.012, 0.205);                        // acorn button
+  HG(new THREE.CylinderGeometry(0.030, 0.024, 0.018, 7), leatherMat, 0, 0.034, 0.205);
+
+  /* ---- staff in the right hand: twisted shaft, prongs, crystal inside a glass orb ---- */
   const staff = new THREE.Group();
   staff.position.set(0, -0.32, 0.03); staff.rotation.x = 0.35;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.95, 6), brown);
-  shaft.position.y = 0.18; shaft.castShadow = true; staff.add(shaft);
-  staffOrbMat = new THREE.MeshStandardMaterial({ color:0x554411, emissive:0xffd94a,
-    emissiveIntensity:1.4, roughness:0.4 });
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), staffOrbMat);
-  orb.position.y = 0.70; staff.add(orb);
+  const helixPts = [];
+  for (let i=0;i<=20;i++){
+    const f = i / 20, a = f * Math.PI * 5.0;
+    helixPts.push(new THREE.Vector3(Math.cos(a) * 0.016, -0.28 + f * 0.94, Math.sin(a) * 0.016));
+  }
+  const shaft = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 40, 0.025, 6), woodMat);
+  shaft.castShadow = true; staff.add(shaft);
+  for (const sd of [-1, 1]){
+    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.14, 5), woodMat);
+    prong.position.set(sd * 0.045, 0.65, 0); prong.rotation.z = sd * 0.3; prong.castShadow = true;
+    staff.add(prong);
+  }
+  staffOrbMat = new THREE.MeshStandardMaterial({ color:0x886611, emissive:0xffd94a,
+    emissiveIntensity:1.4, roughness:0.3 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.046), staffOrbMat);
+  crystal.position.y = 0.72; staff.add(crystal);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10),
+    new THREE.MeshStandardMaterial({ color:0xfff3bb, transparent:true, opacity:0.30, roughness:0.12,
+      emissive:0xffd94a, emissiveIntensity:0.25, depthWrite:false }));
+  glass.position.y = 0.72; staff.add(glass);
+  mk(new THREE.SphereGeometry(0.032, 7, 6), woodMat, 0, -0.28, 0, staff);                         // butt knob
   armR.add(staff);
   elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  glass.castShadow = false;
 }
 
 /* ================================================================
@@ -590,24 +937,37 @@ for (const t of MUSHROOM_TYPES){
   t._visibleNow = null;   // last applied rule-visibility (avoid redundant toggles)
 }
 
-/* Spawn instances */
-const mushroomInstances = [];   // { type, group, x, z, collected }
+/* Spawn instances — most on the forest floor; a share of day/any types up on branches */
+const mushroomInstances = [];   // { type, group, x, z, y, collected }
 {
   const COUNT = 7;
   for (const t of MUSHROOM_TYPES){
     for (let i=0;i<COUNT;i++){
-      const a = rand()*Math.PI*2, dist = rr(6, 58);
-      const x = Math.cos(a)*dist, z = Math.sin(a)*dist;
+      let x, z, y;
+      if ((t.rule === 'any' || t.rule === 'day') && i < 2 && branches.length){
+        const b = branches[Math.floor(rand()*branches.length)];
+        const tt = rr(0.3, 0.92);
+        x = THREE.MathUtils.lerp(b.ax, b.bx, tt);
+        z = THREE.MathUtils.lerp(b.az, b.bz, tt);
+        y = THREE.MathUtils.lerp(b.topYa, b.topYb, tt);
+        const px = -(b.bz - b.az), pz = (b.bx - b.ax), pl = Math.hypot(px, pz) || 1;
+        const off = rr(-0.22, 0.22);
+        x += px/pl * off; z += pz/pl * off;
+      } else {
+        const a = rand()*Math.PI*2, dist = rr(6, 58);
+        x = Math.cos(a)*dist; z = Math.sin(a)*dist;
+        y = groundH(x, z);
+      }
       const g = new THREE.Group();
       const stem = new THREE.Mesh(stemGeoShared, t._stemMat); stem.castShadow = true; g.add(stem);
       const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; cap.castShadow = true; g.add(cap);
       if (t._spotGeo){ const sp = new THREE.Mesh(t._spotGeo, t._spotMat); sp.position.y = 0.40; g.add(sp); }
       const s = t.scale * rr(0.8, 1.35);
       g.scale.setScalar(s);
-      g.position.set(x, groundH(x, z) - 0.02, z);
+      g.position.set(x, y - 0.02, z);
       g.rotation.y = rand()*Math.PI*2;
       worldGroup.add(g);
-      mushroomInstances.push({ type:t, group:g, x, z, collected:false });
+      mushroomInstances.push({ type:t, group:g, x, z, y, collected:false });
     }
   }
 }
@@ -643,6 +1003,7 @@ function tryPickup(){
   let best = null, bestD = PICKUP_DIST;
   for (const inst of mushroomInstances){
     if (inst.collected || !inst.group.visible) continue;
+    if (Math.abs(inst.y - elf.position.y) > 1.7) continue;   // canopy mushrooms need the elf up on the branch
     const d = Math.hypot(inst.x - elf.position.x, inst.z - elf.position.z);
     if (d < bestD){ bestD = d; best = inst; }
   }
@@ -671,6 +1032,7 @@ addEventListener('keydown', e => {
     lastWDownAt = now;
   }
   if (e.code === 'Space') onJumpPressed();
+  if (e.code === 'KeyQ') tryStartSlide();
   if (e.code === 'KeyE') tryPickup();
 });
 addEventListener('keyup', e => {
@@ -681,6 +1043,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; sprintAr
 
 /* Camera orbit by mouse drag (no pointer lock) */
 let camYaw = 0.35, camPitch = 0.34, dragging = false, lastPX = 0, lastPY = 0;
+let slideDip = 0;
 const CAM_DIST = 6.2;
 renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; });
 addEventListener('pointermove', e => {
@@ -706,14 +1069,76 @@ elfPos.set(0, groundH(0, 10), 10);
 let elfAngle = Math.PI;              // facing -Z (into the forest)
 let velY = 0, grounded = true, speedCur = 0, runPhase = 0;
 let vault = null;                    // active vault state or null
+let slide = null;                    // active slide state or null
+let climb = null;                    // active climb state or null
+let climbPhase = 0, elfHeightNow = STAND_HEIGHT;
 
-function distToSegment(px, pz, v){
+function segT(px, pz, v){
   const dx = v.bx - v.ax, dz = v.bz - v.az;
   const L2 = dx*dx + dz*dz;
-  let t = L2 ? ((px - v.ax)*dx + (pz - v.az)*dz) / L2 : 0;
-  t = THREE.MathUtils.clamp(t, 0, 1);
-  const cx = v.ax + t*dx, cz = v.az + t*dz;
-  return { d: Math.hypot(px - cx, pz - cz), cx, cz };
+  return L2 ? THREE.MathUtils.clamp(((px - v.ax)*dx + (pz - v.az)*dz) / L2, 0, 1) : 0;
+}
+function distToSegment(px, pz, v){
+  const t = segT(px, pz, v);
+  const cx = v.ax + t*(v.bx - v.ax), cz = v.az + t*(v.bz - v.az);
+  return { d: Math.hypot(px - cx, pz - cz), cx, cz, t };
+}
+
+/* Highest standable surface at (x, z) for an elf whose feet are at refY.
+   A surface counts only if it is at most STEP_HEIGHT above the feet —
+   that's what makes stepping up work without ever teleporting up. */
+function floorAt(x, z, refY){
+  let h = groundH(x, z);
+  const lim = refY + STEP_HEIGHT;
+  for (const s of solidSegs){
+    if (s.topY > lim || s.topY <= h) continue;
+    if (distToSegment(x, z, s).d <= s.halfWidth) h = s.topY;
+  }
+  for (const c of circles){
+    if (!c.surface || c.topY > lim || c.topY <= h) continue;
+    if (Math.hypot(x - c.x, z - c.z) <= c.r) h = c.topY;
+  }
+  for (const b of branches){
+    const r = distToSegment(x, z, b);
+    if (r.d > b.halfWidth) continue;
+    const topY = THREE.MathUtils.lerp(b.topYa, b.topYb, r.t);
+    if (topY <= lim && topY > h) h = topY;
+  }
+  return h;
+}
+
+/* Push the elf out of every solid object in XZ, sliding along surfaces
+   (push-out is along the collision normal, so tangential motion survives).
+   Skipped while vaulting (the vault owns the position) and climbing. */
+function collideXZ(){
+  const top = elfPos.y + elfHeightNow;
+  for (const c of circles){
+    if (elfPos.y >= c.topY - STEP_HEIGHT) continue;      // feet at/above its top → it's a floor, not a wall
+    const r = (c.radiusAt ? c.radiusAt(elfPos.y + 0.5) : c.r) + ELF_RADIUS;
+    const dx = elfPos.x - c.x, dz = elfPos.z - c.z;
+    const d2 = dx*dx + dz*dz;
+    if (d2 >= r*r) continue;
+    if (d2 < 1e-8){ elfPos.x = c.x + r; continue; }      // dead-center: pick an exit side
+    const d = Math.sqrt(d2);
+    elfPos.x = c.x + dx/d * r;
+    elfPos.z = c.z + dz/d * r;
+  }
+  for (const s of solidSegs){
+    if (s.topY - elfPos.y <= STEP_HEIGHT) continue;      // steppable — or he's standing on it
+    if (top <= s.bottomY) continue;                      // ducked underneath (slide clearance band)
+    const rr2 = s.halfWidth + ELF_RADIUS;
+    const { d, cx, cz } = distToSegment(elfPos.x, elfPos.z, s);
+    if (d >= rr2) continue;
+    if (d > 1e-6){
+      elfPos.x = cx + (elfPos.x - cx)/d * rr2;
+      elfPos.z = cz + (elfPos.z - cz)/d * rr2;
+    } else {                                             // dead-center on the line: push out sideways
+      let nx = -(s.bz - s.az), nz = (s.bx - s.ax);
+      const nl = Math.hypot(nx, nz) || 1;
+      elfPos.x = cx + nx/nl * rr2;
+      elfPos.z = cz + nz/nl * rr2;
+    }
+  }
 }
 
 /* Find a vaultable obstacle the elf is sprinting toward. Returns null if none qualifies. */
@@ -744,12 +1169,16 @@ function startVault(hit){
     startX: elfPos.x, startZ: elfPos.z, startY: elfPos.y,
     dirX: hit.dirX, dirZ: hit.dirZ, crossDist,
     peakY: hit.v.topY + VAULT_CLEARANCE,
+    style: Math.random() < 0.5 ? 'side' : 'ball',                    // 50/50 vault pose, chosen once, held for the whole vault
+    sideDir: Math.random() < 0.5 ? 1 : -1,                           // side-vault: legs swing toward this side
   };
   velY = 0;
 }
 
 function onJumpPressed(){
-  if (vault || !grounded) return;
+  if (vault) return;
+  if (climb){ climb = null; velY = 0; grounded = false; return; }   // climbing + Space: let go and drop
+  if (slide || !grounded) return;
   const sprintingNow = sprintArmed && keys['KeyW'];
   if (sprintingNow){
     const fx = Math.sin(elfAngle), fz = Math.cos(elfAngle);
@@ -770,7 +1199,56 @@ function updateVault(dt){
   elfPos.y = baseY + Math.sin(f * Math.PI) * liftAmp;
   const targetAngle = Math.atan2(vault.dirX, vault.dirZ);
   elfAngle = lerpAngle(elfAngle, targetAngle, 1 - Math.exp(-dt * 18));
-  if (f >= 1){ vault = null; velY = 0; grounded = true; elfPos.y = groundH(elfPos.x, elfPos.z); }
+  if (f >= 1){ const landY = floorAt(elfPos.x, elfPos.z, vault.peakY); vault = null; velY = 0; grounded = true; elfPos.y = landY; }
+}
+
+/* ---- Slide: Q while sprinting. Carries sprint speed, friction bleeds it off. ---- */
+function tryStartSlide(){
+  if (slide || vault || climb || !grounded) return;
+  const sprinting = sprintArmed && !!keys['KeyW'] && speedCur > SPRINT_SPEED * 0.7;
+  if (!sprinting) return;
+  slide = { t: 0, dirX: Math.sin(elfAngle), dirZ: Math.cos(elfAngle),
+            speed: Math.max(speedCur, SPRINT_SPEED * 0.9) };
+}
+
+/* ---- Climbing: attached to a trunk or vine.
+   W/S = up/down, A/D = around the circumference, Space = let go (in onJumpPressed).
+   Exits: step onto a branch at hand height, or climb down to the ground. ---- */
+function updateClimb(dt){
+  const ref = climb.ref;
+  const up = !!keys['KeyW'], down = !!keys['KeyS'];
+  const around = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+  if (up)   climb.y += CLIMB_SPEED * dt;
+  if (down) climb.y -= CLIMB_SPEED * dt;
+  if (around) climb.angle += around * (CLIMB_SPEED / Math.max(1.1, ref.radiusAt(climb.y))) * dt;
+  climb.y = Math.min(climb.y, ref.maxY);
+  const r = ref.radiusAt(climb.y) + ELF_RADIUS + 0.03;
+  elfPos.x = ref.cx + Math.sin(climb.angle) * r;
+  elfPos.z = ref.cz + Math.cos(climb.angle) * r;
+  const gy = groundH(elfPos.x, elfPos.z);
+  if (climb.y < gy) climb.y = gy;                        // terrain rising around the base
+  elfPos.y = climb.y;
+  elfAngle = lerpAngle(elfAngle, climb.angle + Math.PI, 1 - Math.exp(-dt * 14));   // face the trunk
+  speedCur = (up || down || around) ? CLIMB_SPEED : 0;
+  if (up || down || around) climbPhase += dt * 7;
+
+  if (up || around){                                     // step onto a branch whose surface is at hand
+    for (const b of branches){
+      const res = distToSegment(elfPos.x, elfPos.z, b);
+      if (res.d > b.halfWidth + 0.55) continue;
+      const topY = THREE.MathUtils.lerp(b.topYa, b.topYb, res.t);
+      if (climb.y >= topY - 0.55 && climb.y <= topY + 0.35){
+        elfPos.x = res.cx; elfPos.z = res.cz; elfPos.y = topY;
+        climb = null; velY = 0; grounded = true;
+        collideXZ();                                     // settle out of the trunk if the step-on point was inside it
+        return;
+      }
+    }
+  }
+  if (down && climb.y <= gy + 0.03){                     // climbed down to the ground → step off
+    elfPos.y = floorAt(elfPos.x, elfPos.z, climb.y);
+    climb = null; velY = 0; grounded = true;
+  }
 }
 
 function lerpAngle(a, b, f){
@@ -782,6 +1260,9 @@ function lerpAngle(a, b, f){
 
 function updateMovement(dt){
   if (vault){ updateVault(dt); return; }
+  if (climb){ updateClimb(dt); return; }
+  elfHeightNow = slide ? SLIDE_HEIGHT : STAND_HEIGHT;
+
   const fwdIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
   const rgtIn = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
   const F = { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };          // camera forward on XZ
@@ -792,46 +1273,148 @@ function updateMovement(dt){
   const moving = ml > 0.01;
   if (moving){ mx /= ml; mz /= ml; }
 
-  const sprinting = sprintArmed && !!keys['KeyW'] && fwdIn > 0;
-  const targetSpeed = moving ? (sprinting ? SPRINT_SPEED : WALK_SPEED) : 0;
-  speedCur = THREE.MathUtils.lerp(speedCur, targetSpeed, 1 - Math.exp(-dt * 8));
+  let dx = 0, dz = 0;
+  if (slide){
+    slide.t += dt;
+    slide.speed *= Math.exp(-dt * SLIDE_FRICTION);                   // friction bleed-off
+    const steer = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);   // reduced steering only
+    if (steer){
+      const sa = Math.atan2(slide.dirX, slide.dirZ) + steer * 1.15 * dt;
+      slide.dirX = Math.sin(sa); slide.dirZ = Math.cos(sa);
+    }
+    dx = slide.dirX * slide.speed * dt;
+    dz = slide.dirZ * slide.speed * dt;
+    speedCur = slide.speed;
+    elfAngle = lerpAngle(elfAngle, Math.atan2(slide.dirX, slide.dirZ), 1 - Math.exp(-dt * 10));
+    if (slide.t >= SLIDE_DUR || slide.speed < 1.3) slide = null;    // this frame still moves as a slide
+  } else {
+    const sprinting = sprintArmed && !!keys['KeyW'] && fwdIn > 0;
+    const targetSpeed = moving ? (sprinting ? SPRINT_SPEED : WALK_SPEED) : 0;
+    speedCur = THREE.MathUtils.lerp(speedCur, targetSpeed, 1 - Math.exp(-dt * 8));
+    if (moving && speedCur > 0.05){
+      dx = mx * speedCur * dt;
+      dz = mz * speedCur * dt;
+      const targetAngle = Math.atan2(mx, mz);
+      elfAngle = lerpAngle(elfAngle, targetAngle, 1 - Math.exp(-dt * TURN_RATE));
+    }
+  }
 
-  if (moving && speedCur > 0.05){
-    elfPos.x += mx * speedCur * dt;
-    elfPos.z += mz * speedCur * dt;
-    const targetAngle = Math.atan2(mx, mz);
-    elfAngle = lerpAngle(elfAngle, targetAngle, 1 - Math.exp(-dt * TURN_RATE));
+  /* substepped XZ move + collision resolution (slides along surfaces, no tunneling at sprint speed) */
+  const dist = Math.hypot(dx, dz);
+  if (dist > 0){
+    const steps = Math.max(1, Math.ceil(dist / 0.15));
+    for (let i=0;i<steps;i++){
+      elfPos.x += dx / steps;
+      elfPos.z += dz / steps;
+      collideXZ();
+    }
   }
   const rad = Math.hypot(elfPos.x, elfPos.z);                        // soft world boundary
   if (rad > WORLD_RADIUS){ elfPos.x *= WORLD_RADIUS / rad; elfPos.z *= WORLD_RADIUS / rad; }
 
-  velY += GRAVITY * dt;
-  elfPos.y += velY * dt;
-  const gy = groundH(elfPos.x, elfPos.z);
-  if (elfPos.y <= gy){ elfPos.y = gy; velY = 0; grounded = true; }
-  else grounded = false;
+  /* climbing entry: grounded and walking into a climbable face (trunk or vine) */
+  if (grounded && !slide && moving){
+    for (const c of circles){
+      if (!c.climb || elfPos.y > c.topY) continue;
+      const tx = c.x - elfPos.x, tz = c.z - elfPos.z;
+      const td = Math.hypot(tx, tz);
+      const r = c.radiusAt ? c.radiusAt(elfPos.y + 0.5) : c.r;
+      if (td > r + ELF_RADIUS + 0.22 || td < 1e-4) continue;
+      if ((mx * tx + mz * tz) / td < 0.25) continue;                 // must be walking INTO the face
+      climb = { ref: c.climb, angle: Math.atan2(elfPos.x - c.x, elfPos.z - c.z), y: elfPos.y };
+      velY = 0; grounded = false;
+      return;
+    }
+  }
+
+  /* vertical: smooth step-up, terrain following, gravity, landing */
+  const floor = floorAt(elfPos.x, elfPos.z, elfPos.y);
+  if (grounded){
+    const dy = floor - elfPos.y;
+    if (dy > 0.01 && dy <= STEP_HEIGHT){
+      elfPos.y += dy * Math.min(1, dt * 16);                         // smooth step up onto roots/rocks
+      velY = 0;
+    } else if (dy >= -0.9){
+      elfPos.y = floor; velY = 0;                                    // follow terrain / small drops
+    } else {
+      grounded = false; velY = 0;                                    // walked off a high edge (branch, log)
+      if (slide) slide = null;
+    }
+  }
+  if (!grounded){
+    velY += GRAVITY * dt;
+    elfPos.y += velY * dt;
+    const fl2 = floorAt(elfPos.x, elfPos.z, elfPos.y);
+    if (velY <= 0 && elfPos.y <= fl2){
+      elfPos.y = fl2; velY = 0; grounded = true;
+      if (slide) slide = null;
+    }
+  }
 }
 
 /* ---- Procedural elf animation ---- */
+let elfAnimTime = 0, blinkT = -1, nextBlinkAt = 2.5;
+let twitchT = -1, nextTwitchAt = 5, twitchEar = null;
 function animateElf(dt){
   const speedF = THREE.MathUtils.clamp(speedCur / SPRINT_SPEED, 0, 1);
   if (grounded && speedCur > 0.2 && !vault) runPhase += dt * (4 + speedF * 7);
   const swing = Math.sin(runPhase) * (0.25 + speedF * 0.65);
   const k = 1 - Math.exp(-dt * 14);
   if (vault){
-    const f = Math.min(1, vault.t / vault.dur), s = Math.sin(f * Math.PI);
-    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.55 * s, k);        // lean into it
-    legL.rotation.x = lerpAngle(legL.rotation.x, -1.15 * s, k);             // tucked legs
-    legR.rotation.x = lerpAngle(legR.rotation.x, -0.85 * s, k);
-    armL.rotation.x = lerpAngle(armL.rotation.x, -2.0 * s, k);              // arms thrown up/forward
-    armR.rotation.x = lerpAngle(armR.rotation.x, -1.6 * s, k);
+    const f = Math.min(1, vault.t / vault.dur), s = Math.sin(f * Math.PI);   // s: 0 at takeoff/landing, 1 at the peak — the blend envelope
+    // Pose targets for the style chosen in startVault (held for the whole vault, no mid-vault switching)
+    let bodyX, bodyZ, legLX, legRX, legLZ, legRZ, armLX, armRX;
+    if (vault.style === 'side'){
+      const sd = vault.sideDir;
+      bodyX = -0.28; bodyZ = -sd * 0.15;              // slight forward pitch, leaning over the swinging legs
+      legLX = -0.30; legRX = -0.30;                   // legs lift a little forward…
+      legLZ = sd * 1.05; legRZ = sd * 1.05;           // …and swing out sideways together, hurdle-style
+      armLX = -1.35; armRX = -0.90;                   // arms pump forward for balance
+    } else { // 'ball' — cannonball tuck
+      bodyX = -0.72; bodyZ = 0;                       // curl forward into a ball
+      legLX = -1.45; legRX = -1.30;                   // knees pulled up tight to the chest
+      legLZ = 0; legRZ = 0;
+      armLX = -1.95; armRX = -1.70;                   // arms wrap in over the shins
+    }
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, bodyX * s, k);
+    elfBody.rotation.z = lerpAngle(elfBody.rotation.z, bodyZ * s, k);
+    legL.rotation.x = lerpAngle(legL.rotation.x, legLX * s, k);
+    legR.rotation.x = lerpAngle(legR.rotation.x, legRX * s, k);
+    legL.rotation.z = lerpAngle(legL.rotation.z, legLZ * s, k);
+    legR.rotation.z = lerpAngle(legR.rotation.z, legRZ * s, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, armLX * s, k);
+    armR.rotation.x = lerpAngle(armR.rotation.x, armRX * s, k);
     elfBody.position.y = 0;
+  } else if (climb){
+    const sc = Math.sin(climbPhase);
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.10, k);
+    elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
+    elfBody.position.y = 0;
+    legL.rotation.x = lerpAngle(legL.rotation.x, -0.55 + sc * 0.45, k);   // alternating scramble
+    legR.rotation.x = lerpAngle(legR.rotation.x, -0.55 - sc * 0.45, k);
+    legL.rotation.z = lerpAngle(legL.rotation.z, 0, k);
+    legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, -2.75 + sc * 0.35, k);   // arms up, gripping
+    armR.rotation.x = lerpAngle(armR.rotation.x, -2.75 - sc * 0.35, k);
+  } else if (slide){
+    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.88, k);         // leaned back, low
+    elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
+    elfBody.position.y = -0.34;
+    legL.rotation.x = lerpAngle(legL.rotation.x, -1.15, k);               // feet first
+    legR.rotation.x = lerpAngle(legR.rotation.x, -1.00, k);
+    legL.rotation.z = lerpAngle(legL.rotation.z, 0, k);
+    legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
+    armL.rotation.x = lerpAngle(armL.rotation.x, 0.55, k);                // arms trailing
+    armR.rotation.x = lerpAngle(armR.rotation.x, 0.40, k);
   } else if (!grounded){
     elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.08, k);
     legL.rotation.x = lerpAngle(legL.rotation.x,  0.55, k);
     legR.rotation.x = lerpAngle(legR.rotation.x, -0.35, k);
     armL.rotation.x = lerpAngle(armL.rotation.x, -0.7, k);
     armR.rotation.x = lerpAngle(armR.rotation.x, -0.4, k);
+    legL.rotation.z = lerpAngle(legL.rotation.z, 0, k);               // shed any side-vault roll
+    legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
+    elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
     elfBody.position.y = 0;
   } else {
     elfBody.rotation.x = lerpAngle(elfBody.rotation.x, speedF * 0.14, k);
@@ -839,8 +1422,46 @@ function animateElf(dt){
     legR.rotation.x = lerpAngle(legR.rotation.x, -swing, k);
     armL.rotation.x = lerpAngle(armL.rotation.x, -swing * 0.8, k);
     armR.rotation.x = lerpAngle(armR.rotation.x,  swing * 0.35, k);         // staff arm swings less
+    legL.rotation.z = lerpAngle(legL.rotation.z, 0, k);               // shed any side-vault roll
+    legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
+    elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
     elfBody.position.y = Math.abs(Math.cos(runPhase)) * 0.055 * speedF;
   }
+  /* ---- life: breathing, blinking, the odd ear twitch (independent of the pose states) ---- */
+  elfAnimTime += dt;
+  const calm = (grounded && !vault && !climb && !slide) ? 1 : 0.45;   // breath is quieter mid-action
+  const br = (Math.sin(elfAnimTime * 1.9) * 0.5 + 0.5) * calm;
+  tunicMesh.scale.set(1 + br * 0.028, 1, 1 + br * 0.028);              // chest swell
+  headG.position.y = HEAD_Y + br * 0.006;                              // gentle head bob
+  armL.position.y = ARM_Y + br * 0.004;
+  armR.position.y = ARM_Y + br * 0.004;
+  if (blinkT < 0 && elfAnimTime >= nextBlinkAt) blinkT = 0;
+  if (blinkT >= 0){
+    blinkT += dt;
+    const bp = blinkT / 0.16;
+    if (bp >= 1){
+      blinkT = -1; nextBlinkAt = elfAnimTime + 2.2 + Math.random() * 3.2;
+      eyeLG.scale.y = 1; eyeRG.scale.y = 1;
+    } else {
+      const s = 1 - 0.88 * Math.sin(bp * Math.PI);
+      eyeLG.scale.y = s; eyeRG.scale.y = s;
+    }
+  }
+  if (twitchT < 0 && elfAnimTime >= nextTwitchAt){
+    twitchT = 0; twitchEar = Math.random() < 0.5 ? earL : earR;
+  }
+  if (twitchT >= 0){
+    twitchT += dt;
+    const tp = twitchT / 0.32;
+    if (tp >= 1){
+      twitchT = -1; nextTwitchAt = elfAnimTime + 3.5 + Math.random() * 5;
+      twitchEar.rotation.z = twitchEar.userData.baseZ;
+    } else {
+      twitchEar.rotation.z = twitchEar.userData.baseZ
+        + Math.sin(tp * Math.PI * 2) * 0.20 * Math.sign(twitchEar.userData.baseZ) * (1 - tp * 0.35);
+    }
+  }
+
   elf.rotation.y = elfAngle;
 }
 
@@ -909,12 +1530,14 @@ function animate(){
   animateElf(dt);
 
   /* camera follow */
+  if (climb && !dragging) camYaw = lerpAngle(camYaw, climb.angle, 1 - Math.exp(-dt * 4));   // swing behind the elf on the trunk
+  slideDip = THREE.MathUtils.lerp(slideDip, slide ? 1 : 0, 1 - Math.exp(-dt * 8));
   const cx = elfPos.x + Math.sin(camYaw) * Math.cos(camPitch) * CAM_DIST;
   const cz = elfPos.z + Math.cos(camYaw) * Math.cos(camPitch) * CAM_DIST;
-  const cy = elfPos.y + 1.1 + Math.sin(camPitch) * CAM_DIST;
+  const cy = elfPos.y + 1.1 + Math.sin(camPitch) * CAM_DIST - slideDip * 0.5;
   camTargetPos.set(cx, Math.max(cy, groundH(cx, cz) + 0.55), cz);
   camera.position.lerp(camTargetPos, 1 - Math.exp(-dt * 7));
-  camLook.set(elfPos.x, elfPos.y + 1.05, elfPos.z);
+  camLook.set(elfPos.x, elfPos.y + 1.05 - slideDip * 0.3, elfPos.z);
   camera.lookAt(camLook);
 
   updateDayNight(cycleT);

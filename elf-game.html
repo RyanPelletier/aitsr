@@ -75,6 +75,9 @@
     align-items:center; justify-content:center; text-align:center; padding:24px; }
   .rotCard { font-size:23px; font-weight:600; letter-spacing:.3px; }
   .rotCard span { display:block; font-size:14px; font-weight:500; opacity:.75; margin-top:8px; }
+
+  #fadeOverlay { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none;
+    transition:opacity .26s ease; z-index:40; }
 </style>
 </head>
 <body>
@@ -103,6 +106,7 @@
       <tr><td class="k">Space</td><td>Jump</td></tr>
       <tr><td class="k">Space + sprint</td><td>Vault roots &amp; low logs as you reach them</td></tr>
       <tr><td class="k">Q</td><td>Slide while sprinting — duck under low logs &amp; branches</td></tr>
+      <tr><td class="k">Burrow holes</td><td>Step into a hole to slip underground &mdash; follow a light shaft back up</td></tr>
       <tr><td class="k">Walk into a tree</td><td>Climb it — W/S up &amp; down, A/D around, Space lets go</td></tr>
       <tr><td class="k">E</td><td>Pick up a mushroom</td></tr>
       <tr><td class="k">Drag mouse</td><td>Orbit camera</td></tr>
@@ -125,6 +129,8 @@
   </div>
 </div>
 <div id="rotateOverlay"><div class="rotCard">Rotate your phone<span>Mushroom Elf plays in landscape</span></div></div>
+
+<div id="fadeOverlay"></div>
 
 <script type="importmap">
 {
@@ -761,7 +767,7 @@ const leatherNrm = noiseNormalTex(256, 130, 0.8);
 /* ---- The detailed elf. Rig contract preserved: legL/legR hip pivots at y 0.42,
         armL/armR shoulder pivots at y 0.78, elfBody carries bob/pitch, staff on armR. ---- */
 const HEAD_Y = 0.88, ARM_Y = 0.78;
-let legL, legR, armL, armR, staffOrbMat, chuteLeaf;
+let legL, legR, armL, armR, staffOrbMat, chuteLeaf, staffLight;
 let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
 {
   const skinMat     = new THREE.MeshStandardMaterial({ color:0xf2c9a0, roughness:0.55 });
@@ -925,6 +931,8 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
     new THREE.MeshStandardMaterial({ color:0xfff3bb, transparent:true, opacity:0.30, roughness:0.12,
       emissive:0xffd94a, emissiveIntensity:0.25, depthWrite:false }));
   glass.position.y = 0.72; staff.add(glass);
+  staffLight = new THREE.PointLight(0xffc46a, 0, 13, 1.4);   // the crystal lights the burrows (and the night)
+  staffLight.position.y = 0.72; staff.add(staffLight);
   mk(new THREE.SphereGeometry(0.032, 14, 11), woodMat, 0, -0.28, 0, staff);                         // butt knob
   armR.add(staff);
 
@@ -945,6 +953,215 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
   leafStem.position.y = -0.15; chuteLeaf.add(leafStem);
   elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
   glass.castShadow = false;
+}
+
+
+/* ================================================================
+   BURROWS — Phase 3: one connected underground network.
+   5 chambers linked by tunnels, 3 surface entrances. Stepping into
+   a hole fades him down to that chamber's light shaft; stepping
+   into a shaft fades him back up. While `underground` is set,
+   floorAt and collideXZ switch to the burrow network and the
+   day/night sky is swallowed (see updateDayNight).
+================================================================ */
+const TUNNEL_H = 2.6;
+let underground = false, transitioning = false, underF = 0;
+const UG_FOG = new THREE.Color(0x140d07), UG_BG = new THREE.Color(0x0d0805);
+const dirtFloorMat = new THREE.MeshStandardMaterial({ color:0x4b3823, roughness:1 });
+const dirtWallMat  = new THREE.MeshStandardMaterial({ color:0x3e2f1f, roughness:1 });
+const dirtWallInMat = dirtWallMat.clone(); dirtWallInMat.side = THREE.BackSide;
+const dirtCeilMat  = new THREE.MeshStandardMaterial({ color:0x2e2115, roughness:1 });
+const rootMat      = new THREE.MeshStandardMaterial({ color:0x5a4630, roughness:0.95 });
+
+const burrowNodes = [
+  { x: 2,   z: -4,  r: 3.4 },   // C1 hub — entrance 1
+  { x: -14, z: 6,   r: 3.0 },   // C2 — entrance 2
+  { x: 16,  z: 10,  r: 3.0 },   // C3
+  { x: -4,  z: -20, r: 2.8 },   // C4
+  { x: 26,  z: -6,  r: 2.8 },   // C5 — entrance 3
+];
+for (const n of burrowNodes) n.y = groundH(n.x, n.z) - 5.4;
+const burrowSegs = [];
+for (const pair of [[0,1],[0,2],[0,3],[2,4],[3,4],[1,3]]){
+  const a = burrowNodes[pair[0]], b = burrowNodes[pair[1]];
+  burrowSegs.push({ ax:a.x, az:a.z, ay:a.y, bx:b.x, bz:b.z, by:b.y, halfWidth:1.5 });
+}
+const burrowEntrances = [
+  { hx: 9,   hz: -11, node: 0 },
+  { hx: -21, hz: 13,  node: 1 },
+  { hx: 33,  hz: 1,   node: 4 },
+];
+for (const e of burrowEntrances){
+  const n = burrowNodes[e.node];
+  e.hy = groundH(e.hx, e.hz);
+  const dx = e.hx - n.x, dz = e.hz - n.z, dl = Math.hypot(dx, dz) || 1;
+  e.ex = n.x + dx / dl * n.r * 0.55; e.ez = n.z + dz / dl * n.r * 0.55; e.ey = n.y;   // light-shaft spot in the chamber
+  e.sx = e.hx + dx / dl * 1.5;        e.sz = e.hz + dz / dl * 1.5;                    // surface arrival, beside the hole
+}
+
+/* Burrow floor: highest tunnel/chamber floor at most STEP_HEIGHT above the feet */
+function burrowFloorAt(x, z, refY){
+  const lim = refY + STEP_HEIGHT;
+  let h = -Infinity;
+  for (const s of burrowSegs){
+    const r = distToSegment(x, z, s);
+    if (r.d > s.halfWidth) continue;
+    const y = THREE.MathUtils.lerp(s.ay, s.by, r.t);
+    if (y <= lim && y > h) h = y;
+  }
+  for (const n of burrowNodes){
+    if (Math.hypot(x - n.x, z - n.z) <= n.r && n.y <= lim && n.y > h) h = n.y;
+  }
+  if (h === -Infinity){   // outside the corridor (shouldn't happen): nearest corridor floor, so he never falls forever
+    let bd = Infinity;
+    for (const s of burrowSegs){
+      const r = distToSegment(x, z, s);
+      if (r.d < bd){ bd = r.d; h = THREE.MathUtils.lerp(s.ay, s.by, r.t); }
+    }
+  }
+  return h;
+}
+
+/* Walls underground are the corridor itself: keep him inside it */
+function burrowConstrain(){
+  let bestExcess = Infinity, bpx = 0, bpz = 0, bmax = 0, bd = 0;
+  const consider = (d, cx, cz, maxD) => {
+    const ex = d - maxD;
+    if (ex < bestExcess){ bestExcess = ex; bpx = cx; bpz = cz; bmax = maxD; bd = d; }
+  };
+  for (const s of burrowSegs){
+    const r = distToSegment(elfPos.x, elfPos.z, s);
+    consider(r.d, r.cx, r.cz, s.halfWidth - ELF_RADIUS);
+  }
+  for (const n of burrowNodes) consider(Math.hypot(elfPos.x - n.x, elfPos.z - n.z), n.x, n.z, n.r - ELF_RADIUS);
+  if (bestExcess > 0 && bd > 1e-6){
+    elfPos.x = bpx + (elfPos.x - bpx) / bd * bmax;
+    elfPos.z = bpz + (elfPos.z - bpz) / bd * bmax;
+  }
+}
+
+/* ---- burrow visuals ---- */
+{ // earth shell: below ground, every direction the camera escapes to is dark dirt
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(170, 11, 170),
+    new THREE.MeshBasicMaterial({ color:0x20160d, side:THREE.BackSide, fog:false }));
+  shell.position.y = -6.2; worldGroup.add(shell);
+}
+function hangRoots(cx, cz, ceilY, count, spread){
+  for (let i = 0; i < count; i++){
+    const a = rand() * Math.PI * 2, d = rand() * spread, len = rr(0.4, 1.1);
+    const root = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.045, len, 5), rootMat);
+    root.position.set(cx + Math.cos(a) * d, ceilY - len / 2, cz + Math.sin(a) * d);
+    root.rotation.set(rr(-0.16, 0.16), 0, rr(-0.16, 0.16));
+    worldGroup.add(root);
+  }
+}
+for (const s of burrowSegs){
+  const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
+  const ang = Math.atan2(s.bx - s.ax, s.bz - s.az);
+  const g = new THREE.Group();
+  g.position.set((s.ax + s.bx) / 2, (s.ay + s.by) / 2, (s.az + s.bz) / 2);
+  g.rotation.y = ang; worldGroup.add(g);
+  const tilt = new THREE.Group();
+  tilt.rotation.x = -Math.atan2(s.by - s.ay, len); g.add(tilt);
+  const W = s.halfWidth * 2 + 1.7, H = TUNNEL_H + 0.35, L = len + 2.6;
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, L), dirtFloorMat);
+  fl.rotation.x = -Math.PI / 2; tilt.add(fl);
+  const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, L), dirtCeilMat);
+  ce.rotation.x = Math.PI / 2; ce.position.y = H; tilt.add(ce);
+  for (const sd of [-1, 1]){
+    const wl = new THREE.Mesh(new THREE.PlaneGeometry(L, H), dirtWallMat);
+    wl.rotation.y = sd > 0 ? -Math.PI / 2 : Math.PI / 2;
+    wl.position.set(sd * (s.halfWidth + 0.85), H / 2, 0); tilt.add(wl);
+  }
+  for (let i = 0; i < 3; i++){
+    const t = 0.2 + 0.3 * i;
+    hangRoots(THREE.MathUtils.lerp(s.ax, s.bx, t), THREE.MathUtils.lerp(s.az, s.bz, t),
+              THREE.MathUtils.lerp(s.ay, s.by, t) + TUNNEL_H + 0.2, 1, s.halfWidth * 0.6);
+  }
+}
+for (const n of burrowNodes){
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(n.r + 0.8, n.r + 1.05, TUNNEL_H + 0.45, 18, 1, true), dirtWallInMat);
+  wall.position.set(n.x, n.y + (TUNNEL_H + 0.45) / 2 - 0.12, n.z); worldGroup.add(wall);
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(n.r + 0.95, 20), dirtFloorMat);
+  fl.rotation.x = -Math.PI / 2; fl.position.set(n.x, n.y + 0.01, n.z); worldGroup.add(fl);
+  const ce = new THREE.Mesh(new THREE.CircleGeometry(n.r + 0.95, 20), dirtCeilMat);
+  ce.rotation.x = Math.PI / 2; ce.position.set(n.x, n.y + TUNNEL_H + 0.28, n.z); worldGroup.add(ce);
+  hangRoots(n.x, n.z, n.y + TUNNEL_H + 0.2, 5, n.r * 0.8);
+  for (let i = 0; i < 6; i++){   // pebbles
+    const a = rand() * Math.PI * 2, d = rr(0.5, n.r * 0.85), pr = rr(0.07, 0.18);
+    const pb = new THREE.Mesh(new THREE.SphereGeometry(pr, 7, 6), dirtWallMat);
+    pb.position.set(n.x + Math.cos(a) * d, n.y + pr * 0.55, n.z + Math.sin(a) * d);
+    worldGroup.add(pb);
+  }
+}
+for (const e of burrowEntrances){
+  const apron = new THREE.Mesh(new THREE.CircleGeometry(1.55, 16), dirtFloorMat);
+  apron.rotation.x = -Math.PI / 2; apron.position.set(e.hx, e.hy + 0.015, e.hz); worldGroup.add(apron);
+  const mound = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.22, 8, 18), rootMat);
+  mound.rotation.x = Math.PI / 2; mound.scale.set(1, 1, 0.55);
+  mound.position.set(e.hx, e.hy + 0.03, e.hz); worldGroup.add(mound);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.74, 18), new THREE.MeshBasicMaterial({ color:0x070503 }));
+  hole.rotation.x = -Math.PI / 2; hole.position.set(e.hx, e.hy + 0.03, e.hz); worldGroup.add(hole);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.92, TUNNEL_H + 0.3, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color:0xffe9a8, transparent:true, opacity:0.13, blending:THREE.AdditiveBlending,
+      side:THREE.DoubleSide, depthWrite:false, fog:false }));
+  shaft.position.set(e.ex, e.ey + (TUNNEL_H + 0.3) / 2, e.ez); worldGroup.add(shaft);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(0.82, 16),
+    new THREE.MeshBasicMaterial({ color:0xffedb5, transparent:true, opacity:0.20, blending:THREE.AdditiveBlending, depthWrite:false, fog:false }));
+  pool.rotation.x = -Math.PI / 2; pool.position.set(e.ex, e.ey + 0.03, e.ez); worldGroup.add(pool);
+}
+
+/* Mushroom spots on the burrow floors (used by the spawn code below) */
+const burrowSpots = [];
+for (const s of burrowSegs){
+  const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
+  const nSpots = Math.floor(len / 2.4);
+  const px = -(s.bz - s.az) / len, pz = (s.bx - s.ax) / len;
+  for (let i = 1; i < nSpots; i++){
+    const t = i / nSpots, side = (i % 2 ? 1 : -1) * (s.halfWidth - 0.5);
+    burrowSpots.push({ x: s.ax + (s.bx - s.ax) * t + px * side, z: s.az + (s.bz - s.az) * t + pz * side,
+                       y: THREE.MathUtils.lerp(s.ay, s.by, t) });
+  }
+}
+for (const n of burrowNodes){
+  for (let i = 0; i < 3; i++){
+    const a = rand() * Math.PI * 2, d = n.r * rr(0.45, 0.7);
+    burrowSpots.push({ x: n.x + Math.cos(a) * d, z: n.z + Math.sin(a) * d, y: n.y });
+  }
+}
+
+/* ---- hole / light-shaft transitions ---- */
+const fadeEl = document.getElementById('fadeOverlay');
+function burrowTeleport(x, y, z, toUnder){
+  transitioning = true;
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    elfPos.set(x, y, z);
+    velY = 0; grounded = true; speedCur = 0; chute = false; slide = null;
+    underground = toUnder;
+    fadeEl.style.opacity = '0';
+    setTimeout(() => { transitioning = false; }, 260);
+  }, 260);
+}
+function checkBurrowTransitions(){
+  if (transitioning || !grounded || vault || climb || slide) return;
+  if (!underground){
+    for (const e of burrowEntrances){
+      if (Math.hypot(elfPos.x - e.hx, elfPos.z - e.hz) < 0.55){
+        const n = burrowNodes[e.node];
+        const dx = n.x - e.ex, dz = n.z - e.ez, dl = Math.hypot(dx, dz) || 1;
+        burrowTeleport(e.ex + dx / dl * 1.5, n.y, e.ez + dz / dl * 1.5, true);
+        return;
+      }
+    }
+  } else {
+    for (const e of burrowEntrances){
+      if (Math.hypot(elfPos.x - e.ex, elfPos.z - e.ez) < 0.6){
+        burrowTeleport(e.sx, groundH(e.sx, e.sz), e.sz, false);
+        return;
+      }
+    }
+  }
 }
 
 /* ================================================================
@@ -1120,6 +1337,25 @@ const mushroomInstances = [];   // { type, group, x, z, y, collected }
     }
   }
 }
+/* Underground: the glowing night types also fruit in the burrows — lit at all hours down there */
+{
+  const spots = burrowSpots.slice();
+  const ugTypes = MUSHROOM_TYPES.filter(t => t.glow && t.rule === 'night');
+  for (const t of ugTypes){
+    for (let i = 0; i < 2 && spots.length; i++){
+      const sp = spots.splice(Math.floor(rand() * spots.length), 1)[0];
+      const g = new THREE.Group();
+      const stem = new THREE.Mesh(stemGeoShared, t._stemMat); g.add(stem);
+      const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; g.add(cap);
+      if (t._spotGeo){ const sm = new THREE.Mesh(t._spotGeo, t._spotMat); sm.position.y = 0.40; g.add(sm); }
+      g.scale.setScalar(t.scale * rr(0.8, 1.3));
+      g.position.set(sp.x, sp.y - 0.02, sp.z);
+      g.rotation.y = rand() * Math.PI * 2;
+      worldGroup.add(g);
+      mushroomInstances.push({ type:t, group:g, x:sp.x, z:sp.z, y:sp.y, collected:false, ug:true });
+    }
+  }
+}
 const collectedTypes = new Set();
 document.getElementById('hudTotal').textContent = '/ ' + MUSHROOM_TYPES.length;
 
@@ -1134,7 +1370,7 @@ function refreshMushroomVisibility(sunElev){
     if (v !== t._visibleNow){
       t._visibleNow = v;
       for (const inst of mushroomInstances)
-        if (inst.type === t) inst.group.visible = v && !inst.collected;
+        if (inst.type === t) inst.group.visible = (inst.ug ? true : v) && !inst.collected;
     }
   }
 }
@@ -1288,6 +1524,7 @@ function distToSegment(px, pz, v){
    A surface counts only if it is at most STEP_HEIGHT above the feet —
    that's what makes stepping up work without ever teleporting up. */
 function floorAt(x, z, refY){
+  if (underground) return burrowFloorAt(x, z, refY);
   let h = groundH(x, z);
   const lim = refY + STEP_HEIGHT;
   for (const s of solidSegs){
@@ -1311,6 +1548,7 @@ function floorAt(x, z, refY){
    (push-out is along the collision normal, so tangential motion survives).
    Skipped while vaulting (the vault owns the position) and climbing. */
 function collideXZ(){
+  if (underground){ burrowConstrain(); return; }
   const top = elfPos.y + elfHeightNow;
   for (const c of circles){
     if (elfPos.y >= c.topY - STEP_HEIGHT) continue;      // feet at/above its top → it's a floor, not a wall
@@ -1379,7 +1617,7 @@ function onJumpPressed(){
   if (vault) return;
   if (climb){ climb = null; velY = 0; grounded = false; return; }   // climbing + Space: let go and drop
   if (slide || !grounded) return;
-  const sprintingNow = sprintArmed && keys['KeyW'];
+  const sprintingNow = !underground && sprintArmed && keys['KeyW'];
   if (sprintingNow){
     const fx = Math.sin(elfAngle), fz = Math.cos(elfAngle);
     const hit = findVault(fx, fz);
@@ -1514,7 +1752,7 @@ function updateMovement(dt){
   if (rad > WORLD_RADIUS){ elfPos.x *= WORLD_RADIUS / rad; elfPos.z *= WORLD_RADIUS / rad; }
 
   /* climbing entry: grounded and walking into a climbable face (trunk or vine) */
-  if (grounded && !slide && moving){
+  if (grounded && !slide && moving && !underground){
     for (const c of circles){
       if (!c.climb || elfPos.y > c.topY) continue;
       const tx = c.x - elfPos.x, tz = c.z - elfPos.z;
@@ -1553,6 +1791,10 @@ function updateMovement(dt){
       elfPos.y = fl2; velY = 0; grounded = true;
       if (slide) slide = null;
     }
+  }
+  if (underground){
+    const ceilY = floor + TUNNEL_H;
+    if (elfPos.y > ceilY){ elfPos.y = ceilY; if (velY > 0) velY = 0; }
   }
 }
 
@@ -1730,6 +1972,23 @@ function updateDayNight(cycleT){
   moonDisc.visible = sunElev < 0.06;
 
   refreshMushroomVisibility(sunElev);
+
+  /* underground: the day/night sky stays up top — the earth swallows the light */
+  underF = THREE.MathUtils.lerp(underF, underground ? 1 : 0, 0.08);
+  if (underF > 0.01){
+    hemi.intensity *= (1 - underF * 0.88);
+    sun.intensity *= (1 - underF);
+    moon.intensity *= (1 - underF);
+    scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, 4, underF);
+    scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, 30, underF);
+    scene.fog.color.lerp(UG_FOG, underF);
+    scene.background.lerp(UG_BG, underF);
+    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, 1.15, underF);
+  }
+  if (staffLight){
+    const target = underground ? 7 : (1 - dayF) * 2.2;
+    staffLight.intensity = THREE.MathUtils.lerp(staffLight.intensity, target, 0.12);
+  }
 }
 
 /* ================================================================
@@ -1737,6 +1996,7 @@ function updateDayNight(cycleT){
 ================================================================ */
 const clock = new THREE.Clock();
 const camTargetPos = new THREE.Vector3();
+let camDistCur = CAM_DIST;
 const camLook = new THREE.Vector3();
 { // snap camera behind the elf for the first frame
   camTargetPos.set(elfPos.x + Math.sin(camYaw) * CAM_DIST, elfPos.y + 2.2, elfPos.z + Math.cos(camYaw) * CAM_DIST);
@@ -1750,15 +2010,24 @@ function animate(){
   const cycleT = (CYCLE_START + elapsed / DAY_CYCLE_SEC) % 1;
 
   updateMovement(dt);
+  checkBurrowTransitions();
   animateElf(dt);
 
   /* camera follow */
   if (climb && !dragging) camYaw = lerpAngle(camYaw, climb.angle, 1 - Math.exp(-dt * 4));   // swing behind the elf on the trunk
   slideDip = THREE.MathUtils.lerp(slideDip, slide ? 1 : 0, 1 - Math.exp(-dt * 8));
-  const cx = elfPos.x + Math.sin(camYaw) * Math.cos(camPitch) * CAM_DIST;
-  const cz = elfPos.z + Math.cos(camYaw) * Math.cos(camPitch) * CAM_DIST;
-  const cy = elfPos.y + 1.1 + Math.sin(camPitch) * CAM_DIST - slideDip * 0.5;
-  camTargetPos.set(cx, Math.max(cy, groundH(cx, cz) + 0.55), cz);
+  camDistCur = THREE.MathUtils.lerp(camDistCur, underground ? 2.9 : CAM_DIST, 1 - Math.exp(-dt * 5));
+  const cx = elfPos.x + Math.sin(camYaw) * Math.cos(camPitch) * camDistCur;
+  const cz = elfPos.z + Math.cos(camYaw) * Math.cos(camPitch) * camDistCur;
+  const cy = elfPos.y + 1.1 + Math.sin(camPitch) * camDistCur - slideDip * 0.5;
+  let camY;
+  if (underground){
+    const bf = burrowFloorAt(cx, cz, elfPos.y + 3);
+    camY = THREE.MathUtils.clamp(cy, bf + 0.35, bf + TUNNEL_H - 0.25);
+  } else {
+    camY = Math.max(cy, groundH(cx, cz) + 0.55);
+  }
+  camTargetPos.set(cx, camY, cz);
   camera.position.lerp(camTargetPos, 1 - Math.exp(-dt * 7));
   camLook.set(elfPos.x, elfPos.y + 1.05 - slideDip * 0.3, elfPos.z);
   camera.lookAt(camLook);

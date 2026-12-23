@@ -66,7 +66,7 @@
     <circle cx="17.5" cy="10.4" r=".9" fill="#fff" opacity=".85"/>
     <path d="M9.6 13h4.8l.7 6.1c.1 1-.6 1.9-1.6 1.9h-3c-1 0-1.7-.9-1.6-1.9L9.6 13Z" fill="#f5eeda"/>
   </svg>
-  <span id="hudCount">0</span><span id="hudTotal">/ 12</span>
+  <span id="hudCount">0</span><span id="hudTotal">/ 92</span>
 </div>
 
 <div id="pickupLabel"></div>
@@ -884,22 +884,107 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
 }
 
 /* ================================================================
-   MUSHROOMS — first 12 of a future 100-type catalog (data-driven)
+   MUSHROOMS — 92 of the 100-type catalog (data-driven)
+   The 8 geometry specials (Honeycomb Cap, Bark Shelf, Twin Cap,
+   Rootbeard, Sleeping Giant, Star Chart, Lantern Festival and
+   The Fibonacci) land with their own shapes in a later phase.
+   Full concept list: mushroom-catalog-100.md
    rule: 'day' | 'night' | 'any'   glow: emissive color or null
+   count: spawn instances (rarity)   hab: 'floor' | 'canopy'
 ================================================================ */
 const MUSHROOM_TYPES = [
-  { id:'dawncap',    name:'Dawncap',        cap:0xf2c14e, stem:0xf5eeda, spots:null,    glow:null,    rule:'day',   shape:'dome', scale:1.0  },
-  { id:'emberveil',  name:'Emberveil',      cap:0xd8542e, stem:0xf0dfc2, spots:0xffffff, glow:null,    rule:'day',   shape:'cone', scale:1.1  },
-  { id:'honeytuft',  name:'Honeytuft',      cap:0xc98a3d, stem:0xe8d3a8, spots:null,    glow:null,    rule:'day',   shape:'flat', scale:0.9  },
-  { id:'milkcap',    name:'Pale Milkcap',   cap:0xe9e4d8, stem:0xf7f3e8, spots:null,    glow:null,    rule:'day',   shape:'dome', scale:0.85 },
-  { id:'parasol',    name:'Verdant Parasol',cap:0x5da24a, stem:0xeee6cc, spots:0xdff0c8, glow:null,    rule:'day',   shape:'bell', scale:1.2  },
-  { id:'bolete',     name:'Russet Bolete',  cap:0x8a5a33, stem:0xd9b98a, spots:null,    glow:null,    rule:'any',   shape:'dome', scale:1.05 },
-  { id:'webcap',     name:'Violet Webcap',  cap:0x7a4fa3, stem:0xcdbce0, spots:null,    glow:null,    rule:'any',   shape:'dome', scale:0.95 },
-  { id:'duskpuff',   name:'Duskpuff',       cap:0x9a8aa8, stem:0xcfc4d4, spots:null,    glow:null,    rule:'any',   shape:'flat', scale:0.8  },
-  { id:'inkcap',     name:'Inkcap',         cap:0x3a3f4a, stem:0xb9bcc2, spots:null,    glow:null,    rule:'night', shape:'bell', scale:1.0  },
-  { id:'moonglow',   name:'Moonglow',       cap:0x9fd0e8, stem:0xdceef7, spots:0xffffff, glow:0x7cc4ff, rule:'night', shape:'dome', scale:1.05 },
-  { id:'ghostlight', name:'Ghostlight',     cap:0xc4f2d8, stem:0xe4f5e6, spots:null,    glow:0x54e88f, rule:'night', shape:'bell', scale:1.1  },
-  { id:'starfall',   name:'Starfall Cap',   cap:0xf2d06b, stem:0xf5eeda, spots:0xffffff, glow:0xffb84a, rule:'night', shape:'cone', scale:0.95 },
+  { id:'dawncap', name:'Dawncap', cap:0xf2c14e, stem:0xf5eeda, spots:null, glow:null, rule:'day', shape:'dome', scale:1.0, count:7, hab:'floor' },
+  { id:'emberveil', name:'Emberveil', cap:0xd8542e, stem:0xf0dfc2, spots:0xffffff, glow:null, rule:'day', shape:'cone', scale:1.1, count:7, hab:'floor' },
+  { id:'honeytuft', name:'Honeytuft', cap:0xc98a3d, stem:0xe8d3a8, spots:null, glow:null, rule:'day', shape:'flat', scale:0.9, count:7, hab:'floor' },
+  { id:'milkcap', name:'Pale Milkcap', cap:0xe9e4d8, stem:0xf7f3e8, spots:null, glow:null, rule:'day', shape:'dome', scale:0.85, count:7, hab:'floor' },
+  { id:'parasol', name:'Verdant Parasol', cap:0x5da24a, stem:0xeee6cc, spots:0xdff0c8, glow:null, rule:'day', shape:'bell', scale:1.2, count:5, hab:'canopy' },
+  { id:'sunbutton', name:'Sunbutton', cap:0xffd93b, stem:0xf7f3e8, spots:null, glow:null, rule:'day', shape:'flat', scale:0.85, count:7, hab:'floor' },
+  { id:'copperpenny', name:'Copper Penny', cap:0xa9713f, stem:0xe6d7bd, spots:null, glow:null, rule:'day', shape:'dome', scale:1.0, count:7, hab:'floor' },
+  { id:'strawhat', name:'Straw Hat', cap:0xd9b878, stem:0xefe3c2, spots:null, glow:null, rule:'day', shape:'bell', scale:1.15, count:7, hab:'floor' },
+  { id:'poppycap', name:'Poppy Cap', cap:0xe23b2e, stem:0xf0ead8, spots:0x2b2b2b, glow:null, rule:'day', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'buttercup', name:'Buttercup Bolete', cap:0xf7cf4a, stem:0xf3e5bb, spots:null, glow:null, rule:'day', shape:'dome', scale:0.9, count:7, hab:'floor' },
+  { id:'apricotjelly', name:'Apricot Jelly', cap:0xf6a04d, stem:0xfbe8c8, spots:null, glow:null, rule:'day', shape:'flat', scale:0.95, count:5, hab:'floor' },
+  { id:'meadowmilk', name:'Meadow Milkcap', cap:0xf5f1e6, stem:0xfaf7ee, spots:null, glow:null, rule:'day', shape:'dome', scale:0.9, count:7, hab:'floor' },
+  { id:'cinnamoncurl', name:'Cinnamon Curl', cap:0xa5502f, stem:0xe8cdb0, spots:null, glow:null, rule:'day', shape:'cone', scale:1.0, count:5, hab:'floor' },
+  { id:'goldenchanter', name:'Golden Chanter', cap:0xf2b233, stem:0xf7dc9a, spots:null, glow:null, rule:'day', shape:'bell', scale:1.05, count:5, hab:'floor' },
+  { id:'ivorytower', name:'Ivory Tower', cap:0xf3eee0, stem:0xf8f4e8, spots:null, glow:null, rule:'day', shape:'cone', scale:1.15, count:5, hab:'floor' },
+  { id:'peachparasol', name:'Peach Parasol', cap:0xf6b8a0, stem:0xfdf0e2, spots:0xffffff, glow:null, rule:'day', shape:'bell', scale:1.1, count:5, hab:'canopy' },
+  { id:'saffronmilk', name:'Saffron Milkcap', cap:0xef8f2c, stem:0xf6d9a8, spots:null, glow:null, rule:'day', shape:'flat', scale:0.95, count:7, hab:'floor' },
+  { id:'littleumbrella', name:'Little Umbrella', cap:0xd8c49a, stem:0xefe6cc, spots:null, glow:null, rule:'day', shape:'bell', scale:0.85, count:7, hab:'canopy' },
+  { id:'coralcrown', name:'Coral Crown', cap:0xf28a7d, stem:0xfdeee4, spots:0xffffff, glow:null, rule:'day', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'toastedmarsh', name:'Toasted Marsh', cap:0xe9dcc3, stem:0xf7f1e2, spots:null, glow:null, rule:'day', shape:'dome', scale:0.95, count:7, hab:'floor' },
+  { id:'sunspotfreckle', name:'Sunspot Freckle', cap:0xf09a3e, stem:0xf6e3bc, spots:0x8a5a33, glow:null, rule:'day', shape:'flat', scale:0.9, count:7, hab:'floor' },
+  { id:'barleysugar', name:'Barley Sugar', cap:0xd9903f, stem:0xf3ddae, spots:null, glow:null, rule:'day', shape:'cone', scale:1.05, count:3, hab:'floor' },
+  { id:'daylilycap', name:'Daylily Cap', cap:0xf07f2e, stem:0xf8e3ba, spots:null, glow:null, rule:'day', shape:'bell', scale:1.0, count:5, hab:'floor' },
+  { id:'pollendust', name:'Pollen Dust', cap:0xe8cf6e, stem:0xf2e8c4, spots:null, glow:null, rule:'day', shape:'dome', scale:0.9, count:7, hab:'floor' },
+  { id:'creampuff', name:'Cream Puffball', cap:0xf1e9d6, stem:0xf7f2e4, spots:null, glow:null, rule:'day', shape:'dome', scale:1.05, count:7, hab:'floor' },
+  { id:'gildededge', name:'Gilded Edge', cap:0x8a5a33, stem:0xe9d9b8, spots:null, glow:null, rule:'day', shape:'flat', scale:1.0, count:3, hab:'floor' },
+  { id:'rosewoodcap', name:'Rosewood Cap', cap:0x9a5560, stem:0xe6c8c0, spots:null, glow:null, rule:'day', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'firstfrost', name:'First Frost', cap:0xf4f6f4, stem:0xf8faf8, spots:null, glow:null, rule:'day', shape:'bell', scale:0.95, count:3, hab:'floor' },
+  { id:'twotone', name:'Two-Tone Bolete', cap:0xc94f38, stem:0xf2d06b, spots:null, glow:null, rule:'day', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'meadowstar', name:'Meadow Star', cap:0xf7cf4a, stem:0xf7f3e8, spots:0xffffff, glow:null, rule:'day', shape:'flat', scale:0.9, count:7, hab:'floor' },
+  { id:'amberdrop', name:'Amber Drop', cap:0xd98a2b, stem:0xf3ddae, spots:null, glow:0xff9a3c, rule:'day', shape:'cone', scale:1.0, count:3, hab:'floor' },
+  { id:'sundancer', name:'Sun Dancer', cap:0xf28c3c, stem:0xfbe8c8, spots:null, glow:null, rule:'day', shape:'bell', scale:1.05, count:5, hab:'canopy' },
+  { id:'solsticecrown', name:'Solstice Crown', cap:0xf2c14e, stem:0xf7ecc8, spots:0xffe98a, glow:0xffb84a, rule:'day', shape:'dome', scale:1.15, count:1, hab:'floor' },
+  { id:'bolete', name:'Russet Bolete', cap:0x8a5a33, stem:0xd9b98a, spots:null, glow:null, rule:'any', shape:'dome', scale:1.05, count:7, hab:'floor' },
+  { id:'webcap', name:'Violet Webcap', cap:0x7a4fa3, stem:0xcdbce0, spots:null, glow:null, rule:'any', shape:'dome', scale:0.95, count:5, hab:'floor' },
+  { id:'duskpuff', name:'Duskpuff', cap:0x9a8aa8, stem:0xcfc4d4, spots:null, glow:null, rule:'any', shape:'flat', scale:0.8, count:7, hab:'floor' },
+  { id:'travelerscap', name:'Traveler’s Cap', cap:0x8d8378, stem:0xe4dcc8, spots:null, glow:null, rule:'any', shape:'dome', scale:0.95, count:7, hab:'floor' },
+  { id:'mossbell', name:'Moss Bell', cap:0x6f9a52, stem:0xdfe8cc, spots:null, glow:null, rule:'any', shape:'bell', scale:0.9, count:7, hab:'floor' },
+  { id:'slatecap', name:'Slate Cap', cap:0x7d8590, stem:0xd8dce0, spots:null, glow:null, rule:'any', shape:'flat', scale:1.0, count:7, hab:'floor' },
+  { id:'plumvelvet', name:'Plum Velvet', cap:0x6e3a5e, stem:0xcdb4c8, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'smokytuft', name:'Smoky Tuft', cap:0x9a958c, stem:0xdedbd2, spots:null, glow:null, rule:'any', shape:'cone', scale:0.9, count:7, hab:'floor' },
+  { id:'chestnutknight', name:'Chestnut Knight', cap:0x7a4a28, stem:0xe2cba4, spots:null, glow:null, rule:'any', shape:'dome', scale:1.05, count:7, hab:'floor' },
+  { id:'inkwell', name:'Inkwell', cap:0x4a3a30, stem:0xcabfae, spots:null, glow:null, rule:'any', shape:'bell', scale:0.95, count:5, hab:'floor' },
+  { id:'rustynail', name:'Rusty Nail', cap:0xb06a35, stem:0xe0c298, spots:null, glow:null, rule:'any', shape:'cone', scale:1.0, count:7, hab:'floor' },
+  { id:'cloudcap', name:'Cloud Cap', cap:0xe8e8e4, stem:0xf4f4f0, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:5, hab:'canopy' },
+  { id:'pebblecap', name:'Pebble Cap', cap:0x9b968c, stem:0xdcd8ce, spots:0x6e6a62, glow:null, rule:'any', shape:'dome', scale:0.9, count:7, hab:'floor' },
+  { id:'winecap', name:'Wine Cap', cap:0x7e2f3c, stem:0xd9c2c8, spots:null, glow:null, rule:'any', shape:'dome', scale:1.05, count:5, hab:'floor' },
+  { id:'oliveoil', name:'Olive Oil', cap:0x7a7a3a, stem:0xded9b8, spots:null, glow:null, rule:'any', shape:'flat', scale:1.0, count:7, hab:'floor' },
+  { id:'fawncap', name:'Fawn Cap', cap:0xd9b98a, stem:0xf3e8d2, spots:0xffffff, glow:null, rule:'any', shape:'dome', scale:0.9, count:7, hab:'floor' },
+  { id:'charcoalcap', name:'Charcoal Cap', cap:0x3f3a36, stem:0xb8b0a4, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'paperparasol', name:'Paper Parasol', cap:0xf2ede0, stem:0xf8f4ea, spots:null, glow:null, rule:'any', shape:'bell', scale:0.9, count:7, hab:'floor' },
+  { id:'granitedome', name:'Granite Dome', cap:0x8b8d90, stem:0xd6d6d2, spots:0xf0f0ea, glow:null, rule:'any', shape:'dome', scale:1.05, count:5, hab:'floor' },
+  { id:'tawnygrisette', name:'Tawny Grisette', cap:0xc98a4d, stem:0xefdcba, spots:null, glow:null, rule:'any', shape:'bell', scale:0.95, count:7, hab:'floor' },
+  { id:'fieldblewit', name:'Field Blewit', cap:0xb9a3c9, stem:0xe6ddda, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'stonesoup', name:'Stone Soup', cap:0x8a7a68, stem:0xdcd2c0, spots:null, glow:null, rule:'any', shape:'flat', scale:0.95, count:7, hab:'floor' },
+  { id:'ashcap', name:'Ash Cap', cap:0xcac5ba, stem:0xe8e4da, spots:null, glow:null, rule:'any', shape:'flat', scale:0.95, count:7, hab:'floor' },
+  { id:'walnutcap', name:'Walnut Cap', cap:0x6e4a2f, stem:0xdcc39e, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'oldmansbeard', name:'Old Man’s Beard Cap', cap:0xcfd0c8, stem:0xeceee6, spots:null, glow:null, rule:'any', shape:'bell', scale:1.05, count:5, hab:'canopy' },
+  { id:'brickcap', name:'Brick Cap', cap:0xa05240, stem:0xe3cbb2, spots:null, glow:null, rule:'any', shape:'dome', scale:1.0, count:7, hab:'floor' },
+  { id:'weepingwidow', name:'Weeping Widow', cap:0x5a4232, stem:0xcbbca6, spots:null, glow:null, rule:'any', shape:'bell', scale:0.95, count:5, hab:'floor' },
+  { id:'falsefriend', name:'False Friend', cap:0xd8542e, stem:0xd9c9a8, spots:0xffffff, glow:null, rule:'any', shape:'cone', scale:1.05, count:3, hab:'floor' },
+  { id:'ironcap', name:'Iron Cap', cap:0x6a6f75, stem:0xc9ccd0, spots:null, glow:null, rule:'any', shape:'dome', scale:1.1, count:3, hab:'floor' },
+  { id:'librarian', name:'The Librarian', cap:0xd9c9a3, stem:0xeee4c8, spots:0x8a6a45, glow:null, rule:'any', shape:'flat', scale:1.0, count:3, hab:'floor' },
+  { id:'inkcap', name:'Inkcap', cap:0x3a3f4a, stem:0xb9bcc2, spots:null, glow:null, rule:'night', shape:'bell', scale:1.0, count:7, hab:'floor' },
+  { id:'moonglow', name:'Moonglow', cap:0x9fd0e8, stem:0xdceef7, spots:0xffffff, glow:0x7cc4ff, rule:'night', shape:'dome', scale:1.05, count:5, hab:'floor' },
+  { id:'ghostlight', name:'Ghostlight', cap:0xc4f2d8, stem:0xe4f5e6, spots:null, glow:0x54e88f, rule:'night', shape:'bell', scale:1.1, count:5, hab:'floor' },
+  { id:'starfall', name:'Starfall Cap', cap:0xf2d06b, stem:0xf5eeda, spots:0xffffff, glow:0xffb84a, rule:'night', shape:'cone', scale:0.95, count:3, hab:'floor' },
+  { id:'midnightoil', name:'Midnight Oil', cap:0x2e2a38, stem:0x8f8a9c, spots:null, glow:0x8a5adf, rule:'night', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'lunamoth', name:'Luna Moth Cap', cap:0xe9edf2, stem:0xf4f7fa, spots:null, glow:0xdfe9ff, rule:'night', shape:'bell', scale:1.0, count:5, hab:'canopy' },
+  { id:'phantomparasol', name:'Phantom Parasol', cap:0xeef2ee, stem:0xf6f9f6, spots:null, glow:0xffffff, rule:'night', shape:'bell', scale:1.0, count:3, hab:'floor' },
+  { id:'bluehour', name:'Blue Hour', cap:0x3a5a9c, stem:0xb9c8e4, spots:null, glow:0x4a7adf, rule:'night', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'fireflycap', name:'Firefly Cap', cap:0x4a3a28, stem:0xc9b98f, spots:null, glow:0x7dff6a, rule:'night', shape:'dome', scale:0.9, count:3, hab:'floor' },
+  { id:'nocturne', name:'Nocturne', cap:0x3a2a55, stem:0xa99cc4, spots:null, glow:0x9a6aff, rule:'night', shape:'cone', scale:1.05, count:5, hab:'floor' },
+  { id:'dreamcap', name:'Dreamcap', cap:0xb9a3d9, stem:0xe4dcf2, spots:0xd9d4e8, glow:0xb48aff, rule:'night', shape:'flat', scale:0.95, count:5, hab:'floor' },
+  { id:'owlslantern', name:'Owl’s Lantern', cap:0xd97c2e, stem:0xf0d3a8, spots:null, glow:0xff9a3c, rule:'night', shape:'dome', scale:1.0, count:5, hab:'canopy' },
+  { id:'graveyardbell', name:'Graveyard Bell', cap:0xe8e4d4, stem:0xf2eee0, spots:null, glow:0xcfd8b8, rule:'night', shape:'bell', scale:1.0, count:5, hab:'floor' },
+  { id:'eclipsecap', name:'Eclipse Cap', cap:0x23232a, stem:0x9a9aa2, spots:0xffc84a, glow:0xffb84a, rule:'night', shape:'dome', scale:1.05, count:3, hab:'floor' },
+  { id:'tidepool', name:'Tidepool', cap:0x2e8a8a, stem:0xc4e4e0, spots:0xffffff, glow:0x3adfd2, rule:'night', shape:'flat', scale:0.95, count:5, hab:'floor' },
+  { id:'auroraveil', name:'Aurora Veil', cap:0x5ec98a, stem:0xd8ecd9, spots:null, glow:0x54e88f, rule:'night', shape:'bell', scale:1.05, count:3, hab:'canopy' },
+  { id:'cindercap', name:'Cinder Cap', cap:0x3a3634, stem:0x9a8f86, spots:0xff7a3c, glow:0xff6a2a, rule:'night', shape:'cone', scale:0.95, count:5, hab:'floor' },
+  { id:'moonmilk', name:'Moonmilk', cap:0xf0eee6, stem:0xf8f6ee, spots:null, glow:0xe8ecdf, rule:'night', shape:'flat', scale:0.95, count:7, hab:'floor' },
+  { id:'nightjar', name:'Nightjar', cap:0x8a7358, stem:0xdccbb0, spots:null, glow:0xbfd9a8, rule:'night', shape:'bell', scale:0.9, count:7, hab:'floor' },
+  { id:'vesperbell', name:'Vesper Bell', cap:0xc97a8f, stem:0xecd3da, spots:null, glow:0xff8fa8, rule:'night', shape:'bell', scale:0.95, count:5, hab:'floor' },
+  { id:'witchsbutter', name:'Witch’s Butter', cap:0xf2c14e, stem:0xf7e8b0, spots:null, glow:0xffd76a, rule:'night', shape:'flat', scale:0.8, count:5, hab:'floor' },
+  { id:'deepsleep', name:'Deep Sleep', cap:0x35477a, stem:0x9aa8cc, spots:null, glow:0x5a74c9, rule:'night', shape:'dome', scale:1.05, count:3, hab:'floor' },
+  { id:'frostfire', name:'Frostfire', cap:0x9fd4e8, stem:0xe2f2f8, spots:0xffffff, glow:0x6ae0ff, rule:'night', shape:'cone', scale:0.95, count:3, hab:'floor' },
+  { id:'mourningdove', name:'Mourning Dove', cap:0xa8a49c, stem:0xdcd8d0, spots:null, glow:0xcfccc2, rule:'night', shape:'dome', scale:0.95, count:7, hab:'floor' },
+  { id:'nightwatchman', name:'The Night Watchman', cap:0x2e5a3c, stem:0xaec9b4, spots:null, glow:0x54e88f, rule:'night', shape:'cone', scale:1.25, count:3, hab:'floor' },
+  { id:'blacklight', name:'Blacklight', cap:0x4a2a6e, stem:0xa88cc4, spots:null, glow:0xa64aff, rule:'night', shape:'dome', scale:1.0, count:5, hab:'floor' },
+  { id:'somnus', name:'Somnus', cap:0x5e3a7a, stem:0xc0aed4, spots:0xd9d4e8, glow:0x9a5adf, rule:'night', shape:'bell', scale:1.05, count:3, hab:'floor' },
+  { id:'eventide', name:'Eventide', cap:0xd98aa8, stem:0xe8d3e0, spots:null, glow:0xc98ab8, rule:'night', shape:'flat', scale:0.95, count:5, hab:'floor' },
+  { id:'lastlight', name:'Last Light', cap:0xb03a2e, stem:0xe0b8a8, spots:null, glow:0xff4a30, rule:'night', shape:'dome', scale:1.0, count:3, hab:'floor' },
 ];
 
 function capGeometry(shape){
@@ -940,11 +1025,11 @@ for (const t of MUSHROOM_TYPES){
 /* Spawn instances — most on the forest floor; a share of day/any types up on branches */
 const mushroomInstances = [];   // { type, group, x, z, y, collected }
 {
-  const COUNT = 7;
   for (const t of MUSHROOM_TYPES){
+    const COUNT = t.count || 7;
     for (let i=0;i<COUNT;i++){
       let x, z, y;
-      if ((t.rule === 'any' || t.rule === 'day') && i < 2 && branches.length){
+      if (branches.length && ((t.hab === 'canopy' && i < COUNT - 1) || (t.hab !== 'canopy' && t.rule !== 'night' && i < 2))){
         const b = branches[Math.floor(rand()*branches.length)];
         const tt = rr(0.3, 0.92);
         x = THREE.MathUtils.lerp(b.ax, b.bx, tt);
@@ -972,6 +1057,7 @@ const mushroomInstances = [];   // { type, group, x, z, y, collected }
   }
 }
 const collectedTypes = new Set();
+document.getElementById('hudTotal').textContent = '/ ' + MUSHROOM_TYPES.length;
 
 function ruleVisible(rule, sunElev){
   if (rule === 'any') return true;

@@ -940,17 +940,49 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
   chuteLeaf = new THREE.Group(); chuteLeaf.position.set(0, 1.50, 0); chuteLeaf.visible = false; elfBody.add(chuteLeaf);
   const leafPts = [ [0,0],[0.05,0.14],[0.13,0.10],[0.20,0.26],[0.36,0.20],[0.42,0.38],[0.30,0.40],
                     [0.48,0.52],[0.60,0.46],[0.50,0.64],[0.33,0.56],[0.36,0.80],[0.19,0.66],[0.11,0.95],[0,1.04] ];
-  const leafShape = new THREE.Shape();
-  leafShape.moveTo(0, 0);
-  for (const p of leafPts.slice(1)) leafShape.lineTo(p[0], p[1]);
-  for (let i = leafPts.length - 2; i >= 1; i--) leafShape.lineTo(-leafPts[i][0], leafPts[i][1]);
-  leafShape.lineTo(0, 0);
-  const leafMesh = new THREE.Mesh(new THREE.ShapeGeometry(leafShape, 4),
+  /* Domed canopy (Ryan's sketch, Dec 23): the leaf outline is rebuilt as
+     concentric rings around the leaf's center — crown arched high, rim
+     drooping below the base plane so the maple points hang like a skirt —
+     with shroud lines running from the rim down to his raised hands. */
+  const loop = [];
+  for (const p of leafPts) loop.push(p);
+  for (let i = leafPts.length - 2; i >= 1; i--) loop.push([-leafPts[i][0], leafPts[i][1]]);
+  const NPT = loop.length;
+  const domeH = s => 0.34 * (1 - Math.pow(s, 1.6)) - 0.18 * Math.pow(s, 6);
+  const RINGS = [0.38, 0.68, 0.86, 1.0];
+  const cpos = [0, domeH(0), 0];
+  const cidx = [];
+  for (const s of RINGS){
+    for (const p of loop) cpos.push(p[0] * s, domeH(s), -(p[1] - 0.52) * s);
+  }
+  for (let i = 0; i < NPT; i++) cidx.push(0, 1 + (i + 1) % NPT, 1 + i);
+  for (let r = 0; r < RINGS.length - 1; r++){
+    const a0 = 1 + r * NPT, b0 = 1 + (r + 1) * NPT;
+    for (let i = 0; i < NPT; i++){
+      const j = (i + 1) % NPT;
+      cidx.push(a0 + i, b0 + j, b0 + i, a0 + i, a0 + j, b0 + j);
+    }
+  }
+  const leafGeo = new THREE.BufferGeometry();
+  leafGeo.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3));
+  leafGeo.setIndex(cidx);
+  leafGeo.computeVertexNormals();
+  const leafMesh = new THREE.Mesh(leafGeo,
     new THREE.MeshStandardMaterial({ color:0xc23b26, roughness:0.7, side:THREE.DoubleSide }));
-  leafMesh.scale.setScalar(1.15); leafMesh.rotation.x = -1.02; leafMesh.position.set(0, 0.04, 0.10);
+  leafMesh.scale.setScalar(1.2); leafMesh.position.set(0, 0.30, 0);
   chuteLeaf.add(leafMesh);
-  const leafStem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.36, 6), woodMat);
-  leafStem.position.y = -0.15; chuteLeaf.add(leafStem);
+  const leafStem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.66, 6), woodMat);
+  leafStem.position.y = 0.28; chuteLeaf.add(leafStem);
+  const rimY = 0.30 + domeH(1) * 1.2;
+  const linePts = new Float32Array([
+    -0.72, rimY,  0.072,   -0.26, -0.22, 0,     // left lobe  -> left hand
+     0.72, rimY,  0.072,    0.26, -0.22, 0,     // right lobe -> right hand
+     0,    rimY, -0.624,    0,    -0.24, 0,     // tip        -> center
+     0,    rimY,  0.60,     0,    -0.24, 0,     // front      -> center
+  ]);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePts, 3));
+  chuteLeaf.add(new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color:0x4a3420 })));
   elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
   glass.castShadow = false;
 }

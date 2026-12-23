@@ -547,7 +547,7 @@ function pathPos(d){
 function dist2(ax,ay,bx,by){ var dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; }
 
 var DEFAULT_SETTINGS = { startFunds:100, incomeBase:40, incomeGrowth:5,
-  bountyPct:25, flagsToCapture:3, buildSec:60, roundCapSec:600 };
+  bountyPct:25, flagsToCapture:3, buildSec:60, roundCapSec:600, flagBonus:20 };
 
 var HG = {
   phase:"lobby", time:0, round:0, phaseAt:0,
@@ -852,6 +852,7 @@ var HG = {
         rec.order.forEach(function(q){ if (rec.by[q]>bestDmg){ bestDmg=rec.by[q]; planter=q; } });
         if (planter && self.inGame(planter)){
           base.flags.push(planter);
+          self.players[planter].funds += self.settings.flagBonus;
           self.lastEvents.push({ t:"flag", at:pid, by:planter });
         }
       }
@@ -1272,7 +1273,8 @@ var pinBuf="", pinTaps=0, pinTimer=null;
 var ADMIN_ROWS=[
   ["startFunds","Start funds",10,20,500],["incomeBase","Round income",5,0,300],
   ["incomeGrowth","Income growth",1,0,50],["bountyPct","Bounty %",5,0,100],
-  ["flagsToCapture","Flags to capture",1,1,6],["buildSec","Build seconds",5,10,300]
+  ["flagsToCapture","Flags to capture",1,1,6],["buildSec","Build seconds",5,10,300],
+  ["flagBonus","Flag plant bonus",5,0,200]
 ];
 function openPin(){ pinBuf=""; drawPin(); $("pinOvl").classList.add("on"); }
 function drawPin(){ var d=$("pinDots").children;

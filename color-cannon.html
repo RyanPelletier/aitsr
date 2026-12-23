@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Color Cannon — AITSR</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#14161c;color:#f2f3f5;
+       overflow-x:hidden;transition:background .8s ease;touch-action:manipulation;user-select:none;-webkit-user-select:none;}
+  .hidden{display:none !important;}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:14px;font-weight:700;color:#fff;}
+  input{font-family:inherit;}
+  #hubLink{position:fixed;top:10px;left:12px;z-index:40;color:#cfd3da;text-decoration:none;font-size:14px;font-weight:700;
+           background:rgba(0,0,0,.35);padding:6px 12px;border-radius:999px;}
+  #helpBtn{position:fixed;top:10px;right:12px;z-index:40;width:38px;height:38px;border-radius:50%;
+           background:rgba(0,0,0,.35);color:#fff;font-size:19px;font-weight:800;}
+  .scr{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:56px 18px 28px;max-width:520px;margin:0 auto;}
+  h1.logo{font-size:42px;letter-spacing:.5px;text-align:center;line-height:1.05;margin:10px 0 4px;}
+  h1.logo .c1{color:#E2483D;} h1.logo .c2{color:#F2B134;}
+  .tag{text-align:center;color:#aeb4bf;font-size:15px;margin-bottom:26px;}
+  .card{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:18px;margin-bottom:16px;}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:1.4px;color:#9aa1ad;margin-bottom:12px;}
+  .nameIn{width:100%;font-size:20px;padding:13px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.15);
+          background:rgba(0,0,0,.3);color:#fff;text-align:center;font-weight:700;}
+  .nameIn:focus{outline:none;border-color:#F2B134;}
+  .bigBtn{width:100%;padding:17px;font-size:21px;background:#E2483D;box-shadow:0 6px 0 #9c2b23;margin-top:12px;}
+  .bigBtn:active{transform:translateY(3px);box-shadow:0 3px 0 #9c2b23;}
+  .altBtn{background:#2c6fd6;box-shadow:0 6px 0 #1c4c99;}
+  .altBtn:active{box-shadow:0 3px 0 #1c4c99;}
+  .joinRow{display:flex;gap:10px;margin-top:12px;}
+  .codeIn{flex:1;font-size:24px;padding:12px;border-radius:12px;border:2px solid rgba(255,255,255,.15);background:rgba(0,0,0,.3);
+          color:#fff;text-align:center;font-weight:800;letter-spacing:6px;text-transform:uppercase;min-width:0;}
+  .codeIn:focus{outline:none;border-color:#2c6fd6;}
+  .joinRow .altBtn{width:auto;padding:12px 22px;margin-top:0;}
+  .err{min-height:20px;color:#ff8f86;font-size:14px;text-align:center;margin-top:8px;font-weight:600;}
+  /* lobby */
+  .codeBig{font-size:54px;font-weight:900;letter-spacing:10px;text-align:center;margin:2px 0 6px;}
+  #qrBox{background:#fff;border-radius:12px;padding:6px;line-height:0;width:182px;margin:8px auto;}
+  #qrBox svg{width:170px;height:170px;}
+  .slot{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;background:rgba(0,0,0,.25);margin-bottom:8px;font-size:18px;font-weight:700;}
+  .slot .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 6px rgba(0,0,0,.35);}
+  .slot .wins{margin-left:auto;color:#F2B134;font-size:15px;font-weight:800;}
+  .slot.empty{opacity:.38;font-weight:500;}
+  .slot.off{opacity:.45;}
+  .boardRow{display:flex;justify-content:space-between;padding:7px 4px;font-size:17px;font-weight:700;border-bottom:1px solid rgba(255,255,255,.07);}
+  .boardRow:last-child{border-bottom:none;}
+  .boardRow .w{color:#F2B134;}
+  .waitTxt{text-align:center;color:#aeb4bf;font-size:16px;padding:10px 0 2px;}
+  /* game */
+  #scrGame{padding-top:48px;}
+  #enemyStrip{display:flex;gap:8px;width:100%;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;}
+  #enemyStrip::-webkit-scrollbar{display:none;}
+  .foe{flex:1;min-width:86px;border-radius:14px;padding:9px 6px 7px;text-align:center;color:#fff;border:3px solid transparent;
+       transition:transform .12s, border-color .12s;position:relative;}
+  .foe .nm{font-size:16px;font-weight:800;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.45);}
+  .foe .wn{font-size:11px;font-weight:800;color:#ffe9a8;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+  .foe .pips{margin-top:4px;font-size:11px;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+  .foe.sel{border-color:#fff;transform:scale(1.05);}
+  .foe.ally{opacity:.45;}
+  .foe.off{opacity:.35;filter:grayscale(.7);}
+  .foe.hitFx{animation:foeShake .35s;}
+  @keyframes foeShake{0%,100%{transform:translateX(0);}25%{transform:translateX(-4px);}75%{transform:translateX(4px);}}
+  #stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;padding:6px 0;}
+  #myCannon{width:150px;height:120px;transition:transform .1s;}
+  #myCannon.recoil{animation:recoil .22s;}
+  @keyframes recoil{0%{transform:translateY(0);}35%{transform:translateY(7px) scale(.97);}100%{transform:translateY(0);}}
+  #myName{font-size:19px;font-weight:800;margin-top:2px;text-shadow:0 2px 6px rgba(0,0,0,.4);}
+  #ammoRow{display:flex;align-items:center;gap:14px;margin-top:10px;}
+  #ammoBox{background:rgba(0,0,0,.4);border-radius:999px;padding:8px 20px;font-size:24px;font-weight:900;letter-spacing:1px;}
+  #ammoBox .lbl{font-size:12px;color:#c9ced8;font-weight:700;letter-spacing:2px;margin-right:8px;}
+  #fireBtn{width:104px;height:104px;border-radius:50%;font-size:22px;background:#E2483D;box-shadow:0 7px 0 #9c2b23;flex:none;}
+  #fireBtn:active{transform:translateY(4px);box-shadow:0 3px 0 #9c2b23;}
+  #fireBtn:disabled{background:#5a5e66;box-shadow:0 7px 0 #3a3d42;color:#b9bec8;}
+  #fireBtn.rf{background:#F2B134;box-shadow:0 7px 0 #a97a1d;color:#231a02;font-size:19px;}
+  #rfBarWrap{width:100%;height:8px;background:rgba(0,0,0,.4);border-radius:99px;margin-top:12px;overflow:hidden;}
+  #rfBar{height:100%;width:0%;background:#F2B134;border-radius:99px;transition:width .15s;}
+  #streakTxt{font-size:13px;color:#d7dae0;font-weight:700;margin-top:6px;min-height:17px;}
+  #qCard{width:100%;background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:16px 14px 14px;margin-top:14px;}
+  #qTxt{font-size:40px;font-weight:900;text-align:center;letter-spacing:1px;min-height:52px;}
+  #qTxt .x{color:#F2B134;}
+  #answers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px;}
+  .ans{padding:15px 2px;font-size:21px;background:#2b2f38;border:2px solid rgba(255,255,255,.13);border-radius:12px;}
+  .ans:active{background:#3a3f4a;}
+  .ans.good{background:#2e9e63;border-color:#2e9e63;}
+  .ans.bad{background:#c0392b;border-color:#c0392b;}
+  #qCard.shake{animation:foeShake .3s;}
+  /* countdown + over */
+  #countNum{font-size:110px;font-weight:900;text-align:center;margin-top:60px;text-shadow:0 6px 30px rgba(0,0,0,.5);}
+  #winnerName{font-size:44px;font-weight:900;text-align:center;margin:8px 0 2px;text-shadow:0 3px 14px rgba(0,0,0,.45);}
+  .crown{font-size:56px;text-align:center;}
+  .ghostBtn{width:100%;padding:14px;font-size:17px;background:rgba(255,255,255,.12);margin-top:10px;}
+  /* overlays */
+  .ovl{position:fixed;inset:0;background:rgba(8,9,12,.88);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .sheet{background:#1d2027;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:22px;width:100%;max-width:420px;max-height:86dvh;overflow-y:auto;}
+  .sheet h3{font-size:21px;margin-bottom:12px;}
+  .sheet p{font-size:15.5px;line-height:1.5;color:#d7dae0;margin-bottom:10px;}
+  .sheet .x{float:right;background:rgba(255,255,255,.12);width:34px;height:34px;border-radius:50%;font-size:16px;}
+  .pinDots{text-align:center;font-size:34px;letter-spacing:14px;margin:14px 0 6px;min-height:44px;}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:260px;margin:10px auto 0;}
+  .pad button{padding:16px;font-size:22px;background:#2b2f38;}
+  .pad button:active{background:#3a3f4a;}
+  .admRow{display:flex;align-items:center;justify-content:space-between;padding:13px 2px;border-bottom:1px solid rgba(255,255,255,.08);}
+  .admRow .nm{font-size:16.5px;font-weight:700;}
+  .admRow .sub{font-size:12.5px;color:#9aa1ad;font-weight:500;}
+  .stepper{display:flex;align-items:center;gap:10px;}
+  .stepper button{width:40px;height:40px;border-radius:50%;background:#2b2f38;font-size:20px;}
+  .stepper .val{font-size:20px;font-weight:900;min-width:34px;text-align:center;}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;
+         padding:11px 20px;border-radius:999px;font-size:15px;font-weight:700;z-index:80;opacity:0;pointer-events:none;transition:opacity .25s;}
+  #toast.on{opacity:1;}
+  #connDot{position:fixed;top:52px;left:12px;z-index:40;font-size:11px;font-weight:800;color:#cfd3da;background:rgba(0,0,0,.35);
+           padding:4px 10px;border-radius:999px;}
+</style>
+</head>
+<body>
+<a id="hubLink" href="index.html">&larr; AITSR</a>
+<button id="helpBtn" aria-label="Help">?</button>
+<div id="connDot" class="hidden"></div>
+
+<!-- HOME -->
+<div id="scrHome" class="scr">
+  <h1 class="logo"><span class="c1">COLOR</span> <span class="c2">CANNON</span></h1>
+  <div class="tag">Answer. Aim. Convert everyone.</div>
+  <div class="card">
+    <h2>Your name</h2>
+    <input id="nameIn" class="nameIn" maxlength="12" placeholder="Name" autocomplete="off">
+  </div>
+  <div class="card">
+    <h2>Host a room</h2>
+    <button id="hostBtn" class="bigBtn">HOST</button>
+  </div>
+  <div class="card">
+    <h2>Join a room</h2>
+    <div class="joinRow">
+      <input id="codeIn" class="codeIn" maxlength="4" placeholder="CODE" autocomplete="off">
+      <button id="joinBtn" class="bigBtn altBtn">JOIN</button>
+    </div>
+    <div id="homeErr" class="err"></div>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div id="scrLobby" class="scr hidden">
+  <div class="card">
+    <h2 style="text-align:center;">Room code</h2>
+    <div id="lobbyCode" class="codeBig">----</div>
+    <div id="qrBox"></div>
+  </div>
+  <div class="card">
+    <h2>Players</h2>
+    <div id="slots"></div>
+  </div>
+  <div class="card" id="boardCard">
+    <h2>Scoreboard</h2>
+    <div id="board"></div>
+  </div>
+  <button id="startBtn" class="bigBtn hidden">START</button>
+  <div id="lobbyWait" class="waitTxt hidden">Waiting for the host to start&hellip;</div>
+  <button id="leaveBtn" class="ghostBtn">Leave room</button>
+</div>
+
+<!-- GAME -->
+<div id="scrGame" class="scr hidden">
+  <div id="enemyStrip"></div>
+  <div id="stage">
+    <svg id="myCannon" viewBox="0 0 150 120">
+      <g id="cannonG">
+        <rect x="63" y="8" width="24" height="58" rx="9" fill="currentColor"/>
+        <rect x="57" y="52" width="36" height="16" rx="7" fill="currentColor" opacity=".75"/>
+        <circle cx="75" cy="82" r="24" fill="currentColor"/>
+        <circle cx="42" cy="102" r="13" fill="currentColor" opacity=".8"/>
+        <circle cx="108" cy="102" r="13" fill="currentColor" opacity=".8"/>
+        <circle cx="75" cy="82" r="9" fill="#14161c" opacity=".35"/>
+      </g>
+    </svg>
+    <div id="myName"></div>
+    <div id="ammoRow">
+      <div id="ammoBox"><span class="lbl">AMMO</span><span id="ammoN">0</span></div>
+      <button id="fireBtn">FIRE</button>
+    </div>
+    <div id="rfBarWrap"><div id="rfBar"></div></div>
+    <div id="streakTxt"></div>
+  </div>
+  <div id="qCard">
+    <div id="qTxt"></div>
+    <div id="answers"></div>
+  </div>
+</div>
+
+<!-- COUNTDOWN -->
+<div id="scrCount" class="scr hidden">
+  <div id="countNum">3</div>
+</div>
+
+<!-- GAME OVER -->
+<div id="scrOver" class="scr hidden">
+  <div class="crown">&#128081;</div>
+  <div id="winnerName"></div>
+  <div class="tag" id="winnerSub">takes the field</div>
+  <div class="card">
+    <h2>Scoreboard</h2>
+    <div id="board2"></div>
+  </div>
+  <button id="rematchBtn" class="bigBtn hidden">REMATCH</button>
+  <div id="overWait" class="waitTxt hidden">Waiting for the host&hellip;</div>
+  <button id="leaveBtn2" class="ghostBtn">Leave room</button>
+</div>
+
+<!-- HELP -->
+<div id="helpOvl" class="ovl hidden">
+  <div class="sheet">
+    <button class="x" data-close="helpOvl">&#10005;</button>
+    <h3>How to play</h3>
+    <p><b>Answer questions</b> to earn ammo. Every right answer is +1 ammo.</p>
+    <p><b>Tap an enemy's name</b> up top to aim at them, then hit <b>FIRE</b>.</p>
+    <p>Getting shot pushes your color toward the shooter's color. Take enough hits and you <b>convert</b> — you switch sides and fight for their color. Anyone you converted comes with you.</p>
+    <p>When every cannon on the field is one color, that color's player wins.</p>
+    <p><b>Rapid fire:</b> answer fast and back-to-back to fill the gold bar. Full bar = free firing for a few seconds.</p>
+    <p><b>Hosting tip:</b> turn on your phone hotspot first and have everyone join it before opening the game. The game then runs phone-to-phone — fast, and no cloud needed during play.</p>
+    <p>Joining is always free and walk-up: code or QR, no accounts, no installs.</p>
+  </div>
+</div>
+
+<!-- PIN -->
+<div id="pinOvl" class="ovl hidden">
+  <div class="sheet">
+    <button class="x" data-close="pinOvl">&#10005;</button>
+    <h3 style="text-align:center;">Admin</h3>
+    <div id="pinDots" class="pinDots"></div>
+    <div class="pad" id="pinPad"></div>
+  </div>
+</div>
+
+<!-- ADMIN -->
+<div id="admOvl" class="ovl hidden">
+  <div class="sheet">
+    <button class="x" data-close="admOvl">&#10005;</button>
+    <h3>Game tuning</h3>
+    <div id="admRows"></div>
+    <p style="margin-top:12px;font-size:13px;color:#9aa1ad;">Changes apply to everyone in the room, live.</p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+/* ================= transport =================
+   Same pattern as the other AITSR games: Firestore message bus on the
+   shared paint-garden project, path games/color-cannon/matches/{code}/
+   messages, CREATE-only docs shaped {from, type, to, t, dataJson}.
+   WebRTC star on top: the HOST is always the offerer, every joiner
+   answers, one reliable "game" data channel per joiner. Firestore is
+   only the pairing channel; once a channel opens, that player's game
+   traffic rides it and Firestore writes for them stop. A player whose
+   channel never opens simply plays over the bus (silent fallback).
+   BroadcastChannel mirrors everything for same-browser tab testing.
+   Cost guards: bus listener only reads messages newer than attach
+   time; state broadcasts are change-driven plus a slow heartbeat. */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
+  authDomain: "paint-garden.firebaseapp.com",
+  projectId: "paint-garden",
+  storageBucket: "paint-garden.firebasestorage.app",
+  messagingSenderId: "385292682503",
+  appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
+  measurementId: "G-6NGD6YSB52"
+};
+var GAME_SLUG = "color-cannon";
+var ADMIN_PIN = "4709";
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function makeCode(){ var s=""; for(var i=0;i<4;i++) s+=CODE_ALPHABET[Math.floor(Math.random()*CODE_ALPHABET.length)]; return s; }
+function qs(name){ return new URLSearchParams(location.search).get(name); }
+function $(id){ return document.getElementById(id); }
+
+var Bus = {
+  db:null, col:null, bc:null, code:null, role:null, cid:null, unsub:null,
+  onMsg:null,
+  init:function(code, role, onMsg){
+    this.code=code; this.role=role; this.cid = Math.random().toString(36).slice(2,10);
+    this.onMsg = onMsg;
+    try{
+      if(window.firebase && FIREBASE_CONFIG.apiKey.indexOf("__")!==0){
+        if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        this.db = firebase.firestore();
+        this.col = this.db.collection("games").doc(GAME_SLUG).collection("matches").doc(code).collection("messages");
+        var self=this;
+        this.unsub = this.col.where("t", ">", Date.now() - 5000).onSnapshot(function(snap){
+          snap.docChanges().forEach(function(ch){
+            if(ch.type==="removed") return;
+            var raw = ch.doc.data();
+            if(raw.from === self.cid) return;
+            var d = null;
+            try{ d = JSON.parse(raw.dataJson || "{}"); }catch(e){ return; }
+            d._id = ch.doc.id; d.t = raw.t; d._from = raw.from;
+            self.deliver(d, raw.from);
+          });
+        }, function(err){ console.warn("bus listen", err); });
+      }
+    }catch(e){ console.warn("bus init", e); }
+    try{
+      this.bc = new BroadcastChannel("cc-"+code);
+      var self2=this;
+      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ self2.deliver(d, d._from); } };
+    }catch(e){}
+    Peers.init(role);
+    return this;
+  },
+  deliver:function(d, fromCid){
+    if(!d) return;
+    if (Peers.handle(d, fromCid)) return;
+    if (d.to && d.to!=="host" && d.to!==this.cid) return;   // addressed elsewhere
+    if (this.role!=="host" && d.to==="host") return;          // joiners never take host mail
+    if (this.onMsg){ try{ this.onMsg(d, fromCid); }catch(e){ console.warn("bus msg", e); } }
+  },
+  sendRaw:function(payload){
+    payload.t = Date.now();
+    if(this.col){
+      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:(payload.to || ''), t:payload.t,
+                  dataJson: JSON.stringify(payload) };
+      this.col.add(msg).catch(function(e){ console.warn("bus send", e); });
+    }
+    if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
+  },
+  // Joiner -> host, or host -> one joiner (toCid). Channel first, bus fallback.
+  sendTo:function(toCid, payload){
+    payload.to = (this.role==="host") ? toCid : "host";
+    if (Peers.trySend(toCid, payload)) return;
+    this.sendRaw(payload);
+  },
+  // Host -> everyone. Channel copies go per player; one bus copy covers
+  // fallback players (channel players dedupe by seq in the payload).
+  broadcast:function(payload){
+    Peers.broadcast(payload);
+    this.sendRaw(payload);
+  }
+};
+
+/* ================= WebRTC star =================
+   Host offers to each joiner on hello; joiner answers. ICE trickles,
+   candidates arriving before the remote description are queued.
+   SDP rides the bus envelope, chunked at 6000 chars if oversized.
+   Handshake budget 8s, then that player stays on the bus. */
+var RTC_TIMEOUT_MS = 8000;
+
+function newPeerRec(){
+  return { pc:null, ch:null, open:false, iceQ:[], parts:{}, state:"idle", timer:null };
+}
+var Peers = {
+  role:null, map:{}, mine:null,   // host: map[cid]=rec ; joiner: mine=rec
+  enabled: (typeof window!=="undefined" && !!window.RTCPeerConnection),
+  init:function(role){ this.role = role; this.map = {}; this.mine = null; },
+
+  handle:function(d, fromCid){
+    if (!d || !fromCid) return false;
+    var k = d.kind || "";
+    if (k==="rtc-offer" || k==="rtc-answer" || k==="rtc-ice"){
+      if (d.to && d.to!=="host" && d.to!==Bus.cid) return true;
+      if (Bus.role!=="host" && d.to==="host") return true;
+      if (!this.enabled) return true;
+      if (k==="rtc-offer") this.onOffer(d, fromCid);
+      else if (k==="rtc-answer") this.onAnswer(d, fromCid);
+      else this.onIce(d, fromCid);
+      return true;
+    }
+    if (this.enabled && Bus.role==="host" && k==="hello") this.offer(fromCid);
+    return false;
+  },
+  recFor:function(cid){
+    if (Bus.role==="host"){
+      if (!this.map[cid]) this.map[cid] = newPeerRec();
+      return this.map[cid];
+    }
+    if (!this.mine) this.mine = newPeerRec();
+    return this.mine;
+  },
+  sig:function(kind, toCid, fields){
+    var p = {kind:kind, to:(Bus.role==="host" ? toCid : "host")};
+    for (var k in fields) p[k] = fields[k];
+    Bus.sendRaw(p);
+  },
+  sendSdp:function(kind, toCid, sdp){
+    var probe = JSON.stringify({kind:kind, to:toCid, sdp:sdp});
+    if (probe.length <= 7500){ this.sig(kind, toCid, {sdp:sdp}); return; }
+    var CH = 6000, n = Math.ceil(sdp.length / CH);
+    for (var i=0; i<n; i++)
+      this.sig(kind, toCid, {pi:i, pn:n, data:sdp.slice(i*CH, i*CH+CH)});
+  },
+  sdpIn:function(rec, d, kind, fromCid){
+    if (typeof d.sdp === "string") return d.sdp;
+    if (typeof d.data === "string" && typeof d.pn === "number" && d.pn > 0){
+      var key = fromCid + ":" + kind;
+      var buf = rec.parts[key];
+      if (!buf){ buf = rec.parts[key] = {parts:{}, n:d.pn, got:0}; }
+      if (buf.parts[d.pi] === undefined){ buf.parts[d.pi] = d.data; buf.got++; }
+      if (buf.got < buf.n) return null;
+      var s = "";
+      for (var i=0; i<buf.n; i++) s += buf.parts[i] || "";
+      delete rec.parts[key];
+      return s;
+    }
+    return "";
+  },
+  wirePc:function(rec, remoteCid){
+    var self = this;
+    var pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    rec.pc = pc;
+    pc.onicecandidate = function(ev){
+      if (ev.candidate) self.sig("rtc-ice", remoteCid, {cand: JSON.stringify(ev.candidate.toJSON())});
+    };
+    pc.onconnectionstatechange = function(){
+      if (pc.connectionState==="failed" || pc.connectionState==="closed") self.drop(rec, remoteCid);
+    };
+    return pc;
+  },
+  wireCh:function(rec, ch, remoteCid){
+    rec.ch = ch;
+    ch.onopen = function(){
+      rec.open = true; rec.state = "open";
+      if (rec.timer){ clearTimeout(rec.timer); rec.timer = null; }
+      Game.onChannelOpen(remoteCid);
+    };
+    ch.onclose = function(){ self.drop(rec, remoteCid); };
+    var self = this;
+    ch.onmessage = function(ev){
+      var d = null;
+      try{ d = JSON.parse(ev.data); }catch(e){ return; }
+      if (d){ d._from = remoteCid; Bus.deliver(d, remoteCid); }
+    };
+  },
+  armTimer:function(rec, remoteCid){
+    var self = this;
+    if (rec.timer) clearTimeout(rec.timer);
+    rec.timer = setTimeout(function(){
+      rec.timer = null;
+      if (rec.state==="connecting"){ rec.state = "dead"; }  // bus fallback for this player
+    }, RTC_TIMEOUT_MS);
+  },
+  drop:function(rec, remoteCid){
+    var was = rec.open;
+    rec.open = false;
+    try{ if (rec.pc) rec.pc.close(); }catch(e){}
+    rec.pc = null; rec.ch = null; rec.state = "idle";
+    if (Bus.role==="host") delete this.map[remoteCid];
+    if (was) Game.onChannelClosed(remoteCid);
+  },
+  /* host side */
+  offer:function(cid){
+    if (!this.enabled || Bus.role!=="host") return;
+    var rec = this.recFor(cid);
+    if (rec.state==="connecting" || rec.state==="open") return;
+    var self = this;
+    rec.state = "connecting"; rec.iceQ = [];
+    var pc = this.wirePc(rec, cid);
+    var ch = pc.createDataChannel("game");
+    this.wireCh(rec, ch, cid);
+    pc.createOffer().then(function(off){
+      return pc.setLocalDescription(off);
+    }).then(function(){
+      self.sendSdp("rtc-offer", cid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc offer", e); rec.state = "dead"; });
+    this.armTimer(rec, cid);
+  },
+  onAnswer:function(d, fromCid){
+    if (Bus.role!=="host") return;
+    var rec = this.recFor(fromCid);
+    if (!rec.pc || rec.state!=="connecting") return;
+    if (rec.pc.signalingState==="stable") return;
+    var sdp = this.sdpIn(rec, d, "rtc-answer", fromCid);
+    if (sdp===null) return;
+    rec.pc.setRemoteDescription({type:"answer", sdp:sdp}).then(function(){
+      Peers.flushIce(rec);
+    }).catch(function(e){ console.warn("rtc answer sr", e); });
+  },
+  /* joiner side */
+  onOffer:function(d, fromCid){
+    if (Bus.role==="host") return;
+    var rec = this.recFor(fromCid);
+    if (rec.state==="open") return;
+    if (rec.state==="connecting" && rec.pc) return;
+    var sdp = this.sdpIn(rec, d, "rtc-offer", fromCid);
+    if (sdp===null) return;
+    var self = this;
+    if (rec.pc){ try{ rec.pc.close(); }catch(e){} }
+    rec.state = "connecting";
+    var pc = this.wirePc(rec, fromCid);
+    pc.ondatachannel = function(ev){ self.wireCh(rec, ev.channel, fromCid); };
+    this.armTimer(rec, fromCid);
+    pc.setRemoteDescription({type:"offer", sdp:sdp}).then(function(){
+      self.flushIce(rec);
+      return pc.createAnswer();
+    }).then(function(ans){
+      return pc.setLocalDescription(ans);
+    }).then(function(){
+      self.sendSdp("rtc-answer", fromCid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc answer", e); rec.state = "dead"; });
+  },
+  onIce:function(d, fromCid){
+    var rec = (Bus.role==="host") ? this.map[fromCid] : this.mine;
+    if (!rec) return;
+    var c = null;
+    try{ c = JSON.parse(d.cand || "null"); }catch(e){}
+    if (!c) return;
+    if (rec.pc && rec.pc.remoteDescription && rec.pc.remoteDescription.type){
+      rec.pc.addIceCandidate(c).catch(function(){});
+    } else {
+      rec.iceQ.push(c);
+    }
+  },
+  flushIce:function(rec){
+    if (!rec.pc) return;
+    var pc = rec.pc, q = rec.iceQ; rec.iceQ = [];
+    q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+  },
+  trySend:function(toCid, payload){
+    if (!this.enabled) return false;
+    var rec = (Bus.role==="host") ? this.map[toCid] : this.mine;
+    if (!rec || !rec.open || !rec.ch || rec.ch.readyState!=="open") return false;
+    try{ rec.ch.send(JSON.stringify(payload)); return true; }catch(e){ return false; }
+  },
+  broadcast:function(payload){
+    if (Bus.role!=="host") return;
+    for (var cid in this.map){
+      var rec = this.map[cid];
+      if (rec.open && rec.ch && rec.ch.readyState==="open"){
+        try{ rec.ch.send(JSON.stringify(payload)); }catch(e){}
+      }
+    }
+  },
+  anyOpen:function(){
+    if (Bus.role==="host") return false;
+    return !!(this.mine && this.mine.open);
+  }
+};
+</script>
+<script>
+/* ================= question bank =================
+   Surface-level, wide range (Ryan, Dec 23): science & molecules,
+   literature, where animals are native, where famous people were
+   from, geography, history, everyday knowledge. Math questions are
+   generated separately (endless). Each bank entry carries its own
+   four plausible wrong answers; the picker shuffles all five. */
+var QBANK = [
+ /* science & molecules */
+ {c:"sci", q:"What is the chemical formula for water?", a:"H2O", w:["CO2","O2","H2O2","NaCl"]},
+ {c:"sci", q:"What is the chemical formula for carbon dioxide?", a:"CO2", w:["CO","O2","CH4","SO2"]},
+ {c:"sci", q:"What is the chemical formula for table salt?", a:"NaCl", w:["KCl","NaOH","CaCO3","HCl"]},
+ {c:"sci", q:"What is the chemical formula for methane?", a:"CH4", w:["CO2","C2H6","NH3","H2S"]},
+ {c:"sci", q:"What is the chemical formula for ammonia?", a:"NH3", w:["CH4","NO2","HNO3","N2O"]},
+ {c:"sci", q:"What is the chemical formula for oxygen gas?", a:"O2", w:["O3","CO2","H2O","O"]},
+ {c:"sci", q:"What is the chemical formula for ozone?", a:"O3", w:["O2","CO3","H2O2","O"]},
+ {c:"sci", q:"What is the chemical formula for hydrogen peroxide?", a:"H2O2", w:["H2O","HO2","H3O","OH"]},
+ {c:"sci", q:"What is the chemical symbol for gold?", a:"Au", w:["Ag","Gd","Go","Fe"]},
+ {c:"sci", q:"What is the chemical symbol for iron?", a:"Fe", w:["Ir","In","Fr","Pb"]},
+ {c:"sci", q:"What is the chemical symbol for sodium?", a:"Na", w:["So","Sd","N","Ni"]},
+ {c:"sci", q:"Which planet is closest to the sun?", a:"Mercury", w:["Venus","Mars","Earth","Jupiter"]},
+ {c:"sci", q:"Which planet is the largest?", a:"Jupiter", w:["Saturn","Neptune","Earth","Uranus"]},
+ {c:"sci", q:"How many legs does a spider have?", a:"8", w:["6","10","12","4"]},
+ {c:"sci", q:"At what temperature (Celsius) does water boil?", a:"100", w:["90","80","120","212"]},
+ {c:"sci", q:"Which gas do plants absorb from the air?", a:"Carbon dioxide", w:["Oxygen","Nitrogen","Hydrogen","Helium"]},
+ {c:"sci", q:"What force keeps us on the ground?", a:"Gravity", w:["Magnetism","Friction","Inertia","Pressure"]},
+ {c:"sci", q:"How many moons does Earth have?", a:"1", w:["2","0","3","5"]},
+ /* literature */
+ {c:"lit", q:"Who was Gatsby's next-door neighbor in The Great Gatsby?", a:"Nick Carraway", w:["Tom Buchanan","Jay Gatsby","George Wilson","Owl Eyes"]},
+ {c:"lit", q:"Who wrote Romeo and Juliet?", a:"Shakespeare", w:["Dickens","Austen","Twain","Homer"]},
+ {c:"lit", q:"Who wrote The Hobbit?", a:"J.R.R. Tolkien", w:["C.S. Lewis","J.K. Rowling","George R.R. Martin","Roald Dahl"]},
+ {c:"lit", q:"What is the name of Harry Potter's owl?", a:"Hedwig", w:["Errol","Crookshanks","Scabbers","Fawkes"]},
+ {c:"lit", q:"Who is Sherlock Holmes' loyal friend and sidekick?", a:"Dr. Watson", w:["Inspector Lestrade","Professor Moriarty","Mrs. Hudson","Irene Adler"]},
+ {c:"lit", q:"Who wrote Pride and Prejudice?", a:"Jane Austen", w:["Charlotte Bronte","Emily Bronte","Mary Shelley","Virginia Woolf"]},
+ {c:"lit", q:"Who wrote the Odyssey?", a:"Homer", w:["Virgil","Plato","Aristotle","Sophocles"]},
+ {c:"lit", q:"Who wrote 1984?", a:"George Orwell", w:["Aldous Huxley","Ray Bradbury","Franz Kafka","Ernest Hemingway"]},
+ {c:"lit", q:"Who wrote To Kill a Mockingbird?", a:"Harper Lee", w:["Mark Twain","John Steinbeck","F. Scott Fitzgerald","Toni Morrison"]},
+ {c:"lit", q:"Who created Frankenstein's monster in Frankenstein?", a:"Victor Frankenstein", w:["Igor","Dr. Jekyll","Count Dracula","Van Helsing"]},
+ {c:"lit", q:"Who wrote Alice's Adventures in Wonderland?", a:"Lewis Carroll", w:["J.M. Barrie","A.A. Milne","Beatrix Potter","C.S. Lewis"]},
+ {c:"lit", q:"Who wrote Dracula?", a:"Bram Stoker", w:["Mary Shelley","Edgar Allan Poe","H.P. Lovecraft","Oscar Wilde"]},
+ {c:"lit", q:"Which whale is Captain Ahab obsessed with in Moby-Dick?", a:"Moby Dick", w:["The White Shark","Free Willy","Jaws","Monstro"]},
+ {c:"lit", q:"Who narrates The Catcher in the Rye?", a:"Holden Caulfield", w:["Nick Carraway","Scout Finch","Huck Finn","Jay Gatsby"]},
+ /* animals: where are they native? */
+ {c:"ani", q:"Where is the kangaroo native?", a:"Australia", w:["Africa","South America","India","New Zealand"]},
+ {c:"ani", q:"Where is the giant panda native?", a:"China", w:["Japan","India","Thailand","Korea"]},
+ {c:"ani", q:"Where is the koala native?", a:"Australia", w:["Brazil","Kenya","Canada","Indonesia"]},
+ {c:"ani", q:"Where is the polar bear native?", a:"The Arctic", w:["Antarctica","Siberia","Greenland only","Alaska only"]},
+ {c:"ani", q:"Where is the emperor penguin native?", a:"Antarctica", w:["The Arctic","Argentina","South Africa","Iceland"]},
+ {c:"ani", q:"Where is the lion native?", a:"Africa", w:["India","Australia","South America","Asia only"]},
+ {c:"ani", q:"Where is the Bengal tiger native?", a:"Asia", w:["Africa","South America","Australia","Europe"]},
+ {c:"ani", q:"Where is the moose native?", a:"North America", w:["Australia","Africa","South America","Madagascar"]},
+ {c:"ani", q:"Where is the kiwi bird native?", a:"New Zealand", w:["Australia","Hawaii","Japan","Chile"]},
+ {c:"ani", q:"Where is the lemur native?", a:"Madagascar", w:["Borneo","Brazil","Sri Lanka","Australia"]},
+ {c:"ani", q:"Where is the sloth native?", a:"Central & South America", w:["Africa","Southeast Asia","Australia","India"]},
+ {c:"ani", q:"Where is the alpaca native?", a:"South America", w:["North America","Africa","Asia","Europe"]},
+ {c:"ani", q:"Where is the cheetah native?", a:"Africa", w:["South America","India","Australia","North America"]},
+ {c:"ani", q:"Where is the hippopotamus native?", a:"Africa", w:["India","South America","Australia","Southeast Asia"]},
+ {c:"ani", q:"Where is the Komodo dragon native?", a:"Indonesia", w:["Australia","Thailand","The Philippines","Malaysia"]},
+ {c:"ani", q:"Where is the toucan native?", a:"Central & South America", w:["Africa","India","Australia","Madagascar"]},
+ {c:"ani", q:"Where is the bald eagle native?", a:"North America", w:["Europe","Asia","South America","Africa"]},
+ {c:"ani", q:"Where is the red panda native?", a:"Asia", w:["South America","Africa","Australia","North America"]},
+ /* famous people: where were they from? */
+ {c:"ppl", q:"Where was Albert Einstein from?", a:"Germany", w:["Austria","Switzerland","Poland","The Netherlands"]},
+ {c:"ppl", q:"Where was Marie Curie from?", a:"Poland", w:["France","Russia","Germany","Austria"]},
+ {c:"ppl", q:"Where was Leonardo da Vinci from?", a:"Italy", w:["Spain","France","Greece","Portugal"]},
+ {c:"ppl", q:"Where was Isaac Newton from?", a:"England", w:["Scotland","France","Germany","Ireland"]},
+ {c:"ppl", q:"Where was Mozart from?", a:"Austria", w:["Germany","Italy","France","Czechia"]},
+ {c:"ppl", q:"Where was Pablo Picasso from?", a:"Spain", w:["Italy","France","Mexico","Portugal"]},
+ {c:"ppl", q:"Where was Napoleon Bonaparte from?", a:"France", w:["Italy","Spain","Belgium","Austria"]},
+ {c:"ppl", q:"Where was Cleopatra from?", a:"Egypt", w:["Greece","Rome","Persia","Turkey"]},
+ {c:"ppl", q:"Where was Mahatma Gandhi from?", a:"India", w:["Pakistan","Nepal","South Africa","Sri Lanka"]},
+ {c:"ppl", q:"Where was Confucius from?", a:"China", w:["Japan","Korea","Vietnam","Mongolia"]},
+ {c:"ppl", q:"Where was Aristotle from?", a:"Greece", w:["Italy","Egypt","Turkey","Macedonia only"]},
+ {c:"ppl", q:"Where was Frida Kahlo from?", a:"Mexico", w:["Spain","Argentina","Colombia","Chile"]},
+ {c:"ppl", q:"Where was Usain Bolt from?", a:"Jamaica", w:["Bahamas","Trinidad","Barbados","Kenya"]},
+ {c:"ppl", q:"Where is Lionel Messi from?", a:"Argentina", w:["Brazil","Spain","Uruguay","Chile"]},
+ {c:"ppl", q:"Where was Beethoven from?", a:"Germany", w:["Austria","Poland","France","Belgium"]},
+ {c:"ppl", q:"Where was William Shakespeare from?", a:"England", w:["Ireland","Wales","Scotland","France"]},
+ /* geography */
+ {c:"geo", q:"What is the capital of Japan?", a:"Tokyo", w:["Kyoto","Osaka","Beijing","Seoul"]},
+ {c:"geo", q:"What is the capital of Australia?", a:"Canberra", w:["Sydney","Melbourne","Perth","Brisbane"]},
+ {c:"geo", q:"What is the capital of Canada?", a:"Ottawa", w:["Toronto","Vancouver","Montreal","Calgary"]},
+ {c:"geo", q:"Which is the largest ocean?", a:"Pacific", w:["Atlantic","Indian","Arctic","Southern"]},
+ {c:"geo", q:"The Sahara Desert is on which continent?", a:"Africa", w:["Asia","Australia","South America","North America"]},
+ {c:"geo", q:"Which is the longest river in the world?", a:"The Nile", w:["The Amazon","The Mississippi","The Yangtze","The Congo"]},
+ {c:"geo", q:"What is the tallest mountain on Earth?", a:"Mount Everest", w:["K2","Kilimanjaro","Denali","Mont Blanc"]},
+ {c:"geo", q:"The Eiffel Tower is in which city?", a:"Paris", w:["London","Rome","Brussels","Berlin"]},
+ {c:"geo", q:"The Great Wall is in which country?", a:"China", w:["Japan","Mongolia","Korea","India"]},
+ {c:"geo", q:"Which is the smallest continent?", a:"Australia", w:["Europe","Antarctica","Africa","South America"]},
+ {c:"geo", q:"What is the capital of Brazil?", a:"Brasilia", w:["Rio de Janeiro","Sao Paulo","Buenos Aires","Lima"]},
+ {c:"geo", q:"The Amazon rainforest is mostly on which continent?", a:"South America", w:["Africa","Asia","North America","Australia"]},
+ /* history */
+ {c:"his", q:"Who was the first President of the United States?", a:"George Washington", w:["Abraham Lincoln","Thomas Jefferson","John Adams","Benjamin Franklin"]},
+ {c:"his", q:"Who was the first person to walk on the moon?", a:"Neil Armstrong", w:["Buzz Aldrin","Yuri Gagarin","Michael Collins","John Glenn"]},
+ {c:"his", q:"In which year did World War II end?", a:"1945", w:["1918","1939","1941","1950"]},
+ {c:"his", q:"In which year was the Declaration of Independence signed?", a:"1776", w:["1492","1812","1865","1800"]},
+ {c:"his", q:"In which year did the Berlin Wall fall?", a:"1989", w:["1991","1979","1985","2001"]},
+ {c:"his", q:"In which year did the Titanic sink?", a:"1912", w:["1905","1918","1923","1898"]},
+ {c:"his", q:"The ancient Olympic Games began in which country?", a:"Greece", w:["Italy","Egypt","Turkey","France"]},
+ {c:"his", q:"What language did the ancient Romans speak?", a:"Latin", w:["Greek","Italian","Roman","Gaulish"]},
+ {c:"his", q:"Who painted the Mona Lisa?", a:"Leonardo da Vinci", w:["Michelangelo","Raphael","Rembrandt","Van Gogh"]},
+ {c:"his", q:"Which ancient civilization built the pyramids of Giza?", a:"The Egyptians", w:["The Romans","The Aztecs","The Greeks","The Mayans"]},
+ /* everyday & sports */
+ {c:"day", q:"How many players does a soccer team field at once?", a:"11", w:["9","10","12","7"]},
+ {c:"day", q:"How many holes are played in a standard round of golf?", a:"18", w:["9","12","24","36"]},
+ {c:"day", q:"In tennis, what is a score of zero called?", a:"Love", w:["Nil","Duck","Ace","Deuce"]},
+ {c:"day", q:"Sushi comes from which country?", a:"Japan", w:["China","Thailand","Korea","Vietnam"]},
+ {c:"day", q:"The croissant comes from which country?", a:"France", w:["Italy","Austria only","Belgium","Spain"]},
+ {c:"day", q:"How many rings are on the Olympic flag?", a:"5", w:["4","6","7","3"]},
+ {c:"day", q:"Roughly how many miles is a marathon?", a:"26", w:["13","20","31","40"]},
+ {c:"day", q:"How many pieces does each chess player start with?", a:"16", w:["12","14","18","20"]},
+ {c:"day", q:"Maple syrup is a famous export of which country?", a:"Canada", w:["The USA","Finland","Russia","Japan"]},
+ {c:"day", q:"How many sides does a hexagon have?", a:"6", w:["5","7","8","4"]}
+];
+</script>
+<style>
+  #qTxt.long{font-size:23px;line-height:1.3;min-height:60px;display:flex;align-items:center;justify-content:center;}
+  #answers.txt{grid-template-columns:1fr;}
+  #answers.txt .ans{font-size:17px;text-align:left;padding:13px 16px;}
+</style>
+<script>
+/* ================= game ================= */
+var PALETTE = ["#E2483D","#3D7BE0","#43B581","#F2B134","#9B5DE5"];
+function esc(s){ return String(s||"").replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+function hexRgb(h){ h=h.replace("#",""); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
+function blend(h1, h2, f){
+  var a=hexRgb(h1), b=hexRgb(h2), out=[];
+  for(var i=0;i<3;i++) out.push(Math.round(a[i]+(b[i]-a[i])*f));
+  return "rgb("+out.join(",")+")";
+}
+var toastTimer=null;
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.classList.add("on");
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove("on"); }, 2400);
+}
+function wakeLock(){
+  try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").catch(function(){}); }catch(e){}
+}
+
+/* ---------- host authority ---------- */
+var HG = {
+  S:null, P:{}, order:[], pending:{}, seq:0, colorNext:0, timers:[],
+  reset:function(code, hostName){
+    this.P = {}; this.order = []; this.pending = {}; this.seq = 0; this.colorNext = 0;
+    this.S = { phase:"lobby", settings:{hits:3, rfN:10, rfWin:11, rfDur:5},
+               startAt:0, winner:null, lastEv:null };
+    var hp = this.mkPlayer("host", "host", hostName);
+    hp.isHost = true;
+    this.broadcast();
+  },
+  mkPlayer:function(pid, cid, name){
+    var p = { pid:pid, cid:cid, name:name, color:PALETTE[this.colorNext++ % PALETTE.length],
+              leader:pid, dmg:{}, ammo:0, wins:0, conn:true, isHost:false,
+              correctTs:[], rfUntil:0, lastSeen:Date.now() };
+    this.P[pid] = p; this.order.push(pid);
+    return p;
+  },
+  byCid:function(cid){ for(var i=0;i<this.order.length;i++){ var p=this.P[this.order[i]]; if(p && p.cid===cid) return p; } return null; },
+  rootOf:function(p){ var seen={}; while(p.leader!==p.pid && !seen[p.pid]){ seen[p.pid]=1; p=this.P[p.leader]; if(!p) break; } return p ? p.pid : null; },
+  uniqueName:function(name){
+    var base = name || "Player", n = base, i = 2;
+    var taken = {}; this.order.forEach(function(pid){ taken[this.P[pid].name] = 1; }, this);
+    while(taken[n]){ n = base + " " + (i++); }
+    return n;
+  },
+  addPlayer:function(cid, pid, name){
+    var ex = this.P[pid];
+    if (ex){ ex.cid = cid; ex.conn = true; ex.lastSeen = Date.now(); this.broadcast(); return ex; }
+    if (this.order.length >= 5){
+      if (this.S.phase==="lobby"){ Bus.sendTo(cid, {kind:"full"}); return null; }
+      this.pending[pid] = {cid:cid, name:name};
+      Bus.sendTo(cid, {kind:"wait"});
+      return null;
+    }
+    if (this.S.phase!=="lobby"){
+      this.pending[pid] = {cid:cid, name:name};
+      Bus.sendTo(cid, {kind:"wait"});
+      return null;
+    }
+    var p = this.mkPlayer(pid, cid, this.uniqueName(name));
+    this.S.lastEv = {k:"join", a:pid, t:Date.now()};
+    this.broadcast();
+    return p;
+  },
+  start:function(){
+    if (this.order.length < 2) return;
+    this.resetRound();
+    this.S.phase = "count"; this.S.startAt = Date.now() + 3200;
+    this.broadcast();
+    var self = this;
+    this.timers.push(setTimeout(function(){
+      if (HG.S && HG.S.phase==="count"){ HG.S.phase = "play"; HG.broadcast(); }
+    }, 3250));
+  },
+  resetRound:function(){
+    var self = this;
+    this.order.forEach(function(pid){
+      var p = self.P[pid];
+      p.leader = pid; p.dmg = {}; p.ammo = 0; p.correctTs = []; p.rfUntil = 0;
+    });
+    this.S.winner = null; this.S.lastEv = null;
+  },
+  rematch:function(){
+    var self = this;
+    for (var pid in this.pending){
+      if (this.order.length >= 5) break;
+      var pd = this.pending[pid];
+      this.mkPlayer(pid, pd.cid, this.uniqueName(pd.name));
+      delete this.pending[pid];
+    }
+    this.start();
+  },
+  onAnswer:function(p, ok){
+    if (!p || this.S.phase!=="play" || !ok) return;
+    var now = Date.now();
+    p.ammo++;
+    p.correctTs.push(now);
+    var winMs = this.S.settings.rfWin * 1000;
+    p.correctTs = p.correctTs.filter(function(t){ return now - t <= winMs; });
+    if (p.correctTs.length >= this.S.settings.rfN && now >= p.rfUntil){
+      p.rfUntil = now + this.S.settings.rfDur * 1000;
+      p.correctTs = [];
+      this.S.lastEv = {k:"rf", a:p.pid, t:now};
+    }
+    this.broadcast();
+  },
+  onShoot:function(p, targetPid){
+    if (!p || this.S.phase!=="play") return;
+    var t = this.P[targetPid];
+    if (!t || t.pid===p.pid) return;
+    if (this.rootOf(t)===this.rootOf(p)) return;
+    var now = Date.now(), rf = now < p.rfUntil;
+    if (!rf){ if (p.ammo <= 0) return; p.ammo--; }
+    var side = this.rootOf(p);
+    t.dmg[side] = (t.dmg[side] || 0) + 1;
+    this.S.lastEv = {k:"hit", a:p.pid, b:t.pid, t:now};
+    if (t.dmg[side] >= this.S.settings.hits) this.convert(t, p);
+    this.broadcast();
+  },
+  convert:function(t, attacker){
+    t.leader = attacker.pid;
+    t.dmg = {};
+    this.S.lastEv = {k:"conv", a:attacker.pid, b:t.pid, t:Date.now()};
+    this.checkWin();
+  },
+  checkWin:function(){
+    if (this.order.length < 2) return;
+    var roots = {}, self = this;
+    this.order.forEach(function(pid){ roots[self.rootOf(self.P[pid])] = 1; });
+    var keys = Object.keys(roots);
+    if (keys.length===1){
+      this.S.phase = "over";
+      this.S.winner = keys[0];
+      this.P[keys[0]].wins++;
+    }
+  },
+  applySettings:function(s){
+    var st = this.S.settings;
+    if (typeof s.hits==="number") st.hits = clamp(Math.round(s.hits), 1, 9);
+    if (typeof s.rfN==="number") st.rfN = clamp(Math.round(s.rfN), 3, 30);
+    if (typeof s.rfWin==="number") st.rfWin = clamp(Math.round(s.rfWin), 5, 60);
+    if (typeof s.rfDur==="number") st.rfDur = clamp(Math.round(s.rfDur), 2, 30);
+    // Re-evaluate the field against the new conversion threshold.
+    for (var pass=0; pass<10; pass++){
+      var changed = false, self = this;
+      this.order.forEach(function(pid){
+        var p = self.P[pid];
+        for (var side in p.dmg){
+          if (p.dmg[side] >= st.hits && side !== self.rootOf(p)){
+            var proxy = null;
+            self.order.forEach(function(qid){ var q = self.P[qid]; if (self.rootOf(q)===side && qid!==pid) proxy = q; });
+            if (proxy){ self.convert(p, proxy); changed = true; }
+            break;
+          }
+        }
+      });
+      if (!changed) break;
+    }
+    this.checkWin();
+    this.broadcast();
+  },
+  pubState:function(){
+    var self = this, now = Date.now();
+    var players = this.order.map(function(pid){
+      var p = self.P[pid];
+      var topSide = null, topN = 0;
+      for (var s in p.dmg){ if (p.dmg[s] > topN){ topN = p.dmg[s]; topSide = s; } }
+      return { pid:p.pid, name:p.name, color:p.color, side:self.rootOf(p), ammo:p.ammo,
+               wins:p.wins, conn:p.conn, isHost:!!p.isHost,
+               rfMs: Math.max(0, p.rfUntil - now),
+               dmgFrom: p.dmg, threat: topSide, threatF: topSide ? topN / self.S.settings.hits : 0 };
+    });
+    return { v:this.seq, phase:this.S.phase, settings:this.S.settings, startAt:this.S.startAt,
+             winner:this.S.winner, lastEv:this.S.lastEv, players:players };
+  },
+  broadcast:function(){
+    this.seq++;
+    var S = this.pubState();
+    var payload = {kind:"state", S:S};
+    var self = this;
+    var allRtc = this.order.length > 1 && this.order.every(function(pid){
+      var p = self.P[pid];
+      if (p.isHost) return true;
+      var rec = Peers.map[p.cid];
+      return rec && rec.open;
+    });
+    if (allRtc) Peers.broadcast(payload); else Bus.broadcast(payload);
+    Game.applyState(S);
+  },
+  handle:function(d, fromCid){
+    var p = null;
+    if (d.kind==="hello"){
+      p = this.addPlayer(fromCid, d.pid || ("p"+fromCid), d.name);
+      if (p){ p.lastSeen = Date.now(); }
+      return;
+    }
+    p = this.byCid(fromCid);
+    if (d.kind==="hb"){ if (p){ p.lastSeen = Date.now(); if (!p.conn){ p.conn = true; this.broadcast(); } } return; }
+    if (!p) return;
+    p.lastSeen = Date.now();
+    if (d.kind==="answer") this.onAnswer(p, !!d.ok);
+    else if (d.kind==="shoot") this.onShoot(p, d.target);
+    else if (d.kind==="admin"){
+      if (String(d.pin)===ADMIN_PIN && d.settings) this.applySettings(d.settings);
+    }
+    else if (d.kind==="bye"){
+      p.conn = false;
+      if (this.S.phase==="lobby"){
+        delete this.P[p.pid];
+        this.order = this.order.filter(function(x){ return x!==p.pid; });
+      }
+      this.broadcast();
+    }
+  },
+  sweep:function(){
+    if (!this.S) return;
+    var now = Date.now(), changed = false, self = this;
+    this.order.forEach(function(pid){
+      var p = self.P[pid];
+      if (p.isHost) return;
+      var rec = Peers.map[p.cid];
+      var live = (rec && rec.open) || (now - p.lastSeen < 15000);
+      if (p.conn !== live){ p.conn = live; changed = true; }
+    });
+    if (changed || this.S.phase==="play") this.broadcast();
+  }
+};
+setInterval(function(){ if (Bus.role==="host") HG.sweep(); }, 4000);
+
+/* ---------- client ---------- */
+var Game = {
+  S:null, lastSeq:-1, myPid:null, selected:null, screen:"",
+  qLock:false, curQ:null, myTs:[], myCorrect:0, bag:[], lastEvT:0,
+  rfBase:0, rfAt:0, joinTimer:null,
+
+  me:function(){
+    if (!this.S) return null;
+    for (var i=0;i<this.S.players.length;i++) if (this.S.players[i].pid===this.myPid) return this.S.players[i];
+    return null;
+  },
+  playerByPid:function(pid){
+    if (!this.S) return null;
+    for (var i=0;i<this.S.players.length;i++) if (this.S.players[i].pid===pid) return this.S.players[i];
+    return null;
+  },
+  show:function(id){
+    ["scrHome","scrLobby","scrGame","scrCount","scrOver"].forEach(function(s){
+      $(s).classList.toggle("hidden", s!==id);
+    });
+    this.screen = id;
+  },
+  /* transport hooks */
+  onChannelOpen:function(cid){
+    if (Bus.role==="host"){
+      var p = HG.byCid(cid);
+      if (p) Bus.sendTo(cid, {kind:"state", S:HG.pubState()});
+    } else {
+      Bus.sendTo("host", {kind:"hello", pid:this.myPid, name:myName()});
+    }
+    this.updateDot();
+  },
+  onChannelClosed:function(cid){
+    if (Bus.role==="host"){ var p = HG.byCid(cid); if (p){ p.conn = false; HG.broadcast(); } }
+    this.updateDot();
+  },
+  updateDot:function(){
+    var d = $("connDot");
+    if (Bus.role==="host" || !Bus.code){ d.classList.add("hidden"); return; }
+    d.classList.remove("hidden");
+    d.textContent = Peers.anyOpen() ? "\u25CF Direct" : "\u25CF Cloud";
+  },
+  onMsg:function(d, fromCid){
+    if (Bus.role==="host"){ HG.handle(d, fromCid); return; }
+    if (d.kind==="state") this.applyState(d.S);
+    else if (d.kind==="full"){ this.homeError("That room is full."); }
+    else if (d.kind==="wait"){ toast("Game in progress — you're in next round"); this.show("scrLobby"); }
+    else if (d.kind==="closed"){ toast("The host ended the room"); setTimeout(goHome, 900); }
+  },
+  applyState:function(S){
+    if (!S) return;
+    if (Bus.role!=="host"){
+      if (S.v <= this.lastSeq) return;
+      this.lastSeq = S.v;
+    }
+    var prevPhase = this.S ? this.S.phase : null;
+    this.S = S;
+    var me = this.me();
+    if (me && typeof me.rfMs==="number"){ this.rfBase = me.rfMs; this.rfAt = Date.now(); }
+    if (S.phase==="lobby") this.renderLobby();
+    else if (S.phase==="count") this.renderCount();
+    else if (S.phase==="play"){
+      if (prevPhase!=="play"){ this.show("scrGame"); this.newQuestion(); wakeLock(); }
+      this.renderGame();
+    }
+    else if (S.phase==="over") this.renderOver();
+    this.updateDot();
+  },
+  /* lobby */
+  renderLobby:function(){
+    this.show("scrLobby");
+    var code = Bus.code || "----";
+    $("lobbyCode").textContent = code;
+    try{
+      var url = location.origin + location.pathname + "?join=" + code;
+      var qr = qrcode(0, "M"); qr.addData(url); qr.make();
+      $("qrBox").innerHTML = qr.createSvgTag({cellSize:5, margin:10, scalable:true});
+    }catch(e){ $("qrBox").textContent = ""; }
+    var html = "";
+    this.S.players.forEach(function(p){
+      html += '<div class="slot' + (p.conn ? "" : " off") + '"><span class="dot" style="background:' + p.color + '"></span>' +
+              esc(p.name) + (p.isHost ? " (host)" : "") +
+              '<span class="wins">&#128081; ' + p.wins + '</span></div>';
+    });
+    for (var i=this.S.players.length; i<5; i++) html += '<div class="slot empty"><span class="dot" style="background:#3a3d44"></span>Open slot</div>';
+    $("slots").innerHTML = html;
+    $("board").innerHTML = boardHtml(this.S.players);
+    var isHost = Bus.role==="host";
+    $("startBtn").classList.toggle("hidden", !isHost);
+    $("startBtn").disabled = this.S.players.length < 2;
+    $("lobbyWait").classList.toggle("hidden", isHost || !this.me());
+    if (!isHost && !this.me()) $("lobbyWait").textContent = "You're in for the next game\u2026";
+    else if (!isHost) $("lobbyWait").textContent = "Waiting for the host to start\u2026";
+  },
+  renderCount:function(){
+    this.show("scrCount");
+    var tick = function(){
+      if (!Game.S || Game.S.phase!=="count") return;
+      var n = Math.ceil((Game.S.startAt - Date.now()) / 1000);
+      $("countNum").textContent = clamp(n, 1, 3);
+      if (n > 0) setTimeout(tick, 120);
+    };
+    tick();
+  },
+  /* game screen */
+  renderGame:function(){
+    var S = this.S, me = this.me();
+    if (!me) return;
+    // background: my color bleeding toward my biggest threat's color
+    var bg = me.color;
+    if (me.threat){
+      var tp = this.playerByPid(me.threat);
+      if (tp) bg = blend(me.color, tp.color, clamp(me.threatF, 0, 1) * 0.75);
+    }
+    document.body.style.background = bg;
+    $("myCannon").style.color = (this.playerByPid(me.side) || me).color;
+    $("myName").textContent = me.name;
+    $("ammoN").textContent = me.ammo;
+    // foes, by name
+    var myRoot = me.side, html = "";
+    S.players.forEach(function(p){
+      if (p.pid===me.pid) return;
+      var ally = p.side===myRoot;
+      var pips = "";
+      var dealt = (p.dmgFrom && p.dmgFrom[myRoot]) || 0;
+      for (var i=0;i<S.settings.hits;i++) pips += i < dealt ? "\u25CF" : "\u25CB";
+      html += '<div class="foe' + (ally ? " ally" : "") + (p.conn ? "" : " off") +
+              (Game.selected===p.pid ? " sel" : "") + '" data-pid="' + p.pid +
+              '" style="background:' + (Game.playerByPid(p.side) || p).color + '">' +
+              '<span class="nm">' + esc(p.name) + '</span>' +
+              '<span class="wn">&#128081; ' + p.wins + '</span>' +
+              '<div class="pips">' + pips + '</div></div>';
+    });
+    $("enemyStrip").innerHTML = html;
+    var foes = $("enemyStrip").querySelectorAll(".foe");
+    foes.forEach(function(el){
+      el.addEventListener("click", function(){
+        var pid = el.getAttribute("data-pid");
+        var p = Game.playerByPid(pid);
+        if (p && p.side !== Game.me().side){ Game.selected = pid; Game.renderGame(); }
+      });
+    });
+    // validate selection
+    var sel = this.selected ? this.playerByPid(this.selected) : null;
+    if (!sel || sel.side===myRoot || !sel.conn) this.selected = null;
+    this.renderFire();
+    // hit / convert flashes
+    var ev = S.lastEv;
+    if (ev && ev.t !== this.lastEvT){
+      this.lastEvT = ev.t;
+      if (ev.k==="hit" && ev.b===me.pid) toast("You got hit!");
+      if (ev.k==="conv"){
+        var cp = this.playerByPid(ev.b);
+        if (cp) toast(ev.b===me.pid ? "You were converted!" : cp.name + " converted!");
+      }
+      if (ev.k==="rf"){ var rp = this.playerByPid(ev.a); if (rp && ev.a!==me.pid) toast(rp.name + " has rapid fire!"); }
+    }
+  },
+  myRfLeft:function(){
+    if (!this.rfBase) return 0;
+    return Math.max(0, this.rfBase - (Date.now() - this.rfAt));
+  },
+  renderFire:function(){
+    var me = this.me(); if (!me) return;
+    var rf = this.myRfLeft() > 0;
+    var btn = $("fireBtn");
+    var can = !!this.selected && (me.ammo > 0 || rf) && this.S.phase==="play";
+    btn.disabled = !can;
+    btn.classList.toggle("rf", rf);
+    btn.textContent = rf ? Math.ceil(this.myRfLeft()/1000) + "" : "FIRE";
+    // streak bar
+    var st = this.S.settings, now = Date.now(), winMs = st.rfWin * 1000;
+    this.myTs = this.myTs.filter(function(t){ return now - t <= winMs; });
+    var pct = rf ? 100 : clamp(this.myTs.length / st.rfN * 100, 0, 100);
+    $("rfBar").style.width = pct + "%";
+    $("streakTxt").textContent = rf ? "\u26A1 RAPID FIRE" :
+      (this.myTs.length > 0 ? "\u26A1 " + this.myTs.length + " / " + st.rfN : "");
+  },
+  /* questions */
+  nextFromBag:function(){
+    if (!this.bag.length){
+      this.bag = shuffle(QBANK.map(function(_, i){ return i; }));
+    }
+    return QBANK[this.bag.pop()];
+  },
+  genMath:function(){
+    var tier = clamp(Math.floor(this.myCorrect / 6), 0, 4);
+    var kind = Math.floor(Math.random() * 4), q, ans;
+    var A = 2 + Math.floor(Math.random() * (8 + tier * 6));
+    var B = 2 + Math.floor(Math.random() * (8 + tier * 6));
+    if (kind===0){ q = A + " + " + B; ans = A + B; }
+    else if (kind===1){ var hi = Math.max(A, B), lo = Math.min(A, B); q = hi + " \u2212 " + lo; ans = hi - lo; }
+    else if (kind===2){ var m1 = 2 + Math.floor(Math.random() * (5 + tier * 2)), m2 = 2 + Math.floor(Math.random() * (5 + tier * 2)); q = m1 + " \u00D7 " + m2; ans = m1 * m2; }
+    else {
+      var x = 2 + Math.floor(Math.random() * (9 + tier * 3)), a2 = 2 + Math.floor(Math.random() * (9 + tier * 4));
+      if (Math.random() < 0.5){ q = '<span class="x">x</span> + ' + a2 + " = " + (x + a2); }
+      else { q = '<span class="x">x</span> \u2212 ' + a2 + " = " + (x - a2); }
+      ans = x;
+    }
+    var set = {}, opts = [ans];
+    set[ans] = 1;
+    var cands = [ans+1, ans-1, ans+2, ans-2, ans+10, ans-10, ans+3, ans*2, ans+5];
+    shuffle(cands);
+    for (var i=0; i<cands.length && opts.length<5; i++){
+      var c = cands[i];
+      if (c >= 0 && !set[c]){ set[c] = 1; opts.push(c); }
+    }
+    while (opts.length < 5){ var r = ans + 4 + opts.length; if (!set[r]){ set[r] = 1; opts.push(r); } }
+    return { html:q, opts:shuffle(opts).map(String), correct:ans, isMath:true };
+  },
+  genBank:function(){
+    var e = this.nextFromBag();
+    var opts = shuffle([e.a].concat(e.w));
+    return { html:esc(e.q), opts:opts, correctStr:e.a, isMath:false };
+  },
+  newQuestion:function(){
+    var q = (Math.random() < 0.45) ? this.genMath() : this.genBank();
+    this.curQ = q; this.qLock = false;
+    var qt = $("qTxt");
+    qt.innerHTML = q.html;
+    qt.classList.toggle("long", !q.isMath || q.html.length > 14);
+    var wrap = $("answers");
+    wrap.className = q.isMath ? "" : "txt";
+    wrap.id = "answers";
+    var html = "";
+    q.opts.forEach(function(o, i){ html += '<button class="ans" data-i="' + i + '">' + esc(o) + '</button>'; });
+    wrap.innerHTML = html;
+    wrap.querySelectorAll(".ans").forEach(function(el){
+      el.addEventListener("click", function(){ Game.answer(parseInt(el.getAttribute("data-i"), 10), el); });
+    });
+  },
+  answer:function(i, el){
+    if (this.qLock || !this.curQ || !this.S || this.S.phase!=="play") return;
+    this.qLock = true;
+    var q = this.curQ;
+    var ok = q.isMath ? (parseInt(q.opts[i], 10) === q.correct) : (q.opts[i] === q.correctStr);
+    el.classList.add(ok ? "good" : "bad");
+    if (ok){
+      this.myCorrect++;
+      this.myTs.push(Date.now());
+      this.sendAnswer(true);
+    } else {
+      $("qCard").classList.add("shake");
+      setTimeout(function(){ $("qCard").classList.remove("shake"); }, 320);
+      this.sendAnswer(false);
+    }
+    this.renderFire();
+    setTimeout(function(){ if (Game.S && Game.S.phase==="play") Game.newQuestion(); }, ok ? 220 : 520);
+  },
+  sendAnswer:function(ok){
+    if (Bus.role==="host"){ var p = HG.P[this.myPid]; if (p) HG.onAnswer(p, ok); }
+    else Bus.sendTo("host", {kind:"answer", ok:ok});
+  },
+  fire:function(){
+    var me = this.me(); if (!me || !this.selected) return;
+    if (!(me.ammo > 0 || this.myRfLeft() > 0)) { toast("Answer questions for ammo"); return; }
+    var c = $("myCannon");
+    c.classList.remove("recoil"); void c.offsetWidth; c.classList.add("recoil");
+    if (Bus.role==="host"){ var p = HG.P[this.myPid]; if (p) HG.onShoot(p, this.selected); }
+    else Bus.sendTo("host", {kind:"shoot", target:this.selected});
+  },
+  renderOver:function(){
+    this.show("scrOver");
+    document.body.style.background = "#14161c";
+    var w = this.playerByPid(this.S.winner);
+    $("winnerName").textContent = w ? w.name : "";
+    $("winnerName").style.color = w ? w.color : "#fff";
+    $("board2").innerHTML = boardHtml(this.S.players);
+    var isHost = Bus.role==="host";
+    $("rematchBtn").classList.toggle("hidden", !isHost);
+    $("overWait").classList.toggle("hidden", isHost);
+  }
+};
+function boardHtml(players){
+  var sorted = players.slice().sort(function(a, b){ return b.wins - a.wins; });
+  var html = "";
+  sorted.forEach(function(p){
+    html += '<div class="boardRow"><span><span style="color:' + p.color + '">\u25CF</span> ' + esc(p.name) +
+            '</span><span class="w">' + p.wins + '</span></div>';
+  });
+  return html || '<div class="boardRow"><span>No games yet</span><span class="w">0</span></div>';
+}
+function myName(){
+  var n = $("nameIn").value.trim();
+  return n ? n.slice(0, 12) : "Player";
+}
+function goHome(){
+  location.href = location.origin + location.pathname;
+}
+
+/* ---------- wiring ---------- */
+$("nameIn").value = localStorage.getItem("cc_name") || "";
+if (qs("join")) $("codeIn").value = qs("join").toUpperCase();
+else if (qs("c")) $("codeIn").value = qs("c").toUpperCase();
+
+$("hostBtn").addEventListener("click", function(){
+  var name = myName();
+  localStorage.setItem("cc_name", name);
+  var code = makeCode();
+  Game.myPid = "host";
+  Bus.init(code, "host", function(d, f){ Game.onMsg(d, f); });
+  HG.reset(code, name);
+  Game.lastSeq = -1;
+  wakeLock();
+  Game.renderLobby();
+});
+$("joinBtn").addEventListener("click", function(){
+  var code = $("codeIn").value.trim().toUpperCase();
+  var name = myName();
+  localStorage.setItem("cc_name", name);
+  if (code.length !== 4){ Game.homeError("Enter the 4-letter room code"); return; }
+  $("homeErr").textContent = "";
+  Game.myPid = sessionStorage.getItem("cc_pid_" + code);
+  if (!Game.myPid){
+    Game.myPid = "p" + Math.random().toString(36).slice(2, 8);
+    sessionStorage.setItem("cc_pid_" + code, Game.myPid);
+  }
+  Bus.init(code, "ctl", function(d, f){ Game.onMsg(d, f); });
+  Game.lastSeq = -1;
+  Bus.sendTo("host", {kind:"hello", pid:Game.myPid, name:name});
+  Game.show("scrLobby");
+  $("lobbyCode").textContent = code;
+  $("slots").innerHTML = '<div class="waitTxt">Joining\u2026</div>';
+  $("board").innerHTML = "";
+  $("startBtn").classList.add("hidden");
+  $("lobbyWait").classList.remove("hidden");
+  $("lobbyWait").textContent = "Joining\u2026";
+  clearTimeout(Game.joinTimer);
+  Game.joinTimer = setTimeout(function(){
+    if (!Game.me() && Game.screen==="scrLobby" && Bus.role!=="host")
+      toast("Still connecting — check the code and that you're on the host's Wi-Fi");
+  }, 10000);
+});
+Game.homeError = function(msg){
+  goHomeSoon(msg);
+};
+function goHomeSoon(msg){
+  $("homeErr").textContent = msg || "";
+  Game.show("scrHome");
+}
+$("startBtn").addEventListener("click", function(){ if (Bus.role==="host") HG.start(); });
+$("rematchBtn").addEventListener("click", function(){ if (Bus.role==="host") HG.rematch(); });
+function leaveRoom(){
+  try{
+    if (Bus.role==="host") Bus.broadcast({kind:"closed"});
+    else Bus.sendTo("host", {kind:"bye"});
+  }catch(e){}
+  setTimeout(goHome, 250);
+}
+$("leaveBtn").addEventListener("click", leaveRoom);
+$("leaveBtn2").addEventListener("click", leaveRoom);
+$("fireBtn").addEventListener("click", function(){ Game.fire(); });
+$("helpBtn").addEventListener("click", function(){ $("helpOvl").classList.remove("hidden"); });
+document.querySelectorAll("[data-close]").forEach(function(el){
+  el.addEventListener("click", function(){ $(el.getAttribute("data-close")).classList.add("hidden"); });
+});
+setInterval(function(){
+  if (Game.screen==="scrGame") Game.renderFire();
+  if (Bus.role && Bus.role!=="host" && !Peers.anyOpen()) Bus.sendRaw({kind:"hb", to:"host"});
+}, 1000);
+
+/* ---------- secret admin ---------- */
+var tapLog = [];
+function adminTap(){
+  var now = Date.now();
+  tapLog = tapLog.filter(function(t){ return now - t < 2500; });
+  tapLog.push(now);
+  if (tapLog.length >= 5){ tapLog = []; openPin(); }
+}
+$("ammoBox").addEventListener("click", adminTap);
+$("lobbyCode").addEventListener("click", adminTap);
+var pinBuf = "";
+function openPin(){
+  pinBuf = ""; drawPin();
+  $("pinOvl").classList.remove("hidden");
+}
+function drawPin(){
+  var s = "";
+  for (var i=0;i<4;i++) s += i < pinBuf.length ? "\u25CF" : "\u25CB";
+  $("pinDots").textContent = s;
+}
+(function buildPad(){
+  var html = "";
+  [1,2,3,4,5,6,7,8,9,"",0,"⌫"].forEach(function(k){
+    html += '<button data-k="' + k + '">' + k + '</button>';
+  });
+  $("pinPad").innerHTML = html;
+  $("pinPad").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var k = b.getAttribute("data-k");
+      if (k==="⌫") pinBuf = pinBuf.slice(0, -1);
+      else if (k && pinBuf.length < 4) pinBuf += k;
+      drawPin();
+      if (pinBuf.length===4){
+        if (pinBuf===ADMIN_PIN){ $("pinOvl").classList.add("hidden"); openAdmin(); }
+        else { toast("Wrong PIN"); pinBuf = ""; setTimeout(function(){ $("pinOvl").classList.add("hidden"); }, 350); }
+      }
+    });
+  });
+})();
+var ADM_DEFS = [
+  {k:"hits",  label:"Hits to convert",        sub:"Hits that flip a player to the shooter's color", lo:1, hi:9},
+  {k:"rfN",   label:"Answers for rapid fire", sub:"Correct answers inside the window",              lo:3, hi:30},
+  {k:"rfWin", label:"Rapid fire window",      sub:"Seconds to land those answers in",               lo:5, hi:60},
+  {k:"rfDur", label:"Rapid fire length",      sub:"Seconds of free firing",                         lo:2, hi:30}
+];
+var admDraft = null;
+function openAdmin(){
+  admDraft = Object.assign({}, (Game.S ? Game.S.settings : {hits:3, rfN:10, rfWin:11, rfDur:5}));
+  drawAdmin();
+  $("admOvl").classList.remove("hidden");
+}
+function drawAdmin(){
+  var html = "";
+  ADM_DEFS.forEach(function(d){
+    html += '<div class="admRow"><div><div class="nm">' + d.label + '</div><div class="sub">' + d.sub + '</div></div>' +
+            '<div class="stepper"><button data-k="' + d.k + '" data-d="-1">\u2212</button>' +
+            '<span class="val">' + admDraft[d.k] + '</span>' +
+            '<button data-k="' + d.k + '" data-d="1">+</button></div></div>';
+  });
+  $("admRows").innerHTML = html;
+  $("admRows").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var k = b.getAttribute("data-k"), d = ADM_DEFS.filter(function(x){ return x.k===k; })[0];
+      admDraft[k] = clamp(admDraft[k] + parseInt(b.getAttribute("data-d"), 10), d.lo, d.hi);
+      drawAdmin();
+      applyAdmin();
+    });
+  });
+}
+function applyAdmin(){
+  if (Bus.role==="host") HG.applySettings(admDraft);
+  else Bus.sendTo("host", {kind:"admin", pin:ADMIN_PIN, settings:admDraft});
+}
+</script>
+</body>
+</html>

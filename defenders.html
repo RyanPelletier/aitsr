@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Defenders — The Same Room</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; background:#101014; color:#f2f2f5;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior:none; }
+  button { font-family:inherit; cursor:pointer; border:none; border-radius:12px;
+    background:#2a2a33; color:#f2f2f5; padding:12px 16px; font-size:16px; }
+  button:active { transform:scale(.97); }
+  button.primary { background:#f5c518; color:#141414; font-weight:700; }
+  button:disabled { opacity:.4; }
+  input[type=text] { background:#1b1b22; border:1px solid #3a3a46; color:#f2f2f5;
+    border-radius:10px; padding:12px; font-size:17px; width:100%; text-transform:uppercase; }
+  input.nameIn { text-transform:none; }
+  .wrap { max-width:560px; margin:0 auto; padding:14px 14px 30px; }
+  h1 { font-size:30px; margin:10px 0 2px; letter-spacing:.5px; }
+  .sub { color:#a7a7b3; font-size:14px; margin-bottom:14px; }
+  .screen { display:none; } .screen.on { display:block; }
+  .bigbtn { display:block; width:100%; margin:10px 0; padding:18px; font-size:19px; font-weight:700; }
+  .card { background:#1b1b22; border:1px solid #2e2e39; border-radius:14px; padding:14px; margin:12px 0; }
+  .code { font-size:44px; font-weight:800; letter-spacing:8px; text-align:center; margin:6px 0; }
+  #qr { text-align:center; } #qr table { margin:0 auto; }
+  .prow { display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid #26262f; }
+  .prow:last-child { border-bottom:none; }
+  .dot { width:18px; height:18px; border-radius:50%; flex:none; border:2px solid rgba(255,255,255,.25); }
+  .pname { font-size:17px; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; color:#141414; background:#f5c518; border-radius:6px; padding:2px 6px; font-weight:800; }
+  .tag.ally { background:#3a3a46; color:#cfcfda; }
+  .wins { color:#f5c518; font-size:14px; font-weight:700; }
+  .dim { color:#a7a7b3; font-size:13px; }
+  /* game screen */
+  #topbar { display:flex; align-items:center; gap:8px; padding:8px 10px; background:#17171d;
+    position:sticky; top:0; z-index:5; }
+  #topbar .pill { background:#24242e; border-radius:999px; padding:5px 11px; font-size:14px; font-weight:700; }
+  #fundsPill { color:#ffd94d; }
+  #phasePill { color:#9fd0ff; }
+  #topbar .sp { flex:1; }
+  .iconbtn { padding:7px 11px; font-size:14px; border-radius:999px; }
+  #tabs { display:flex; gap:6px; overflow-x:auto; padding:8px 10px 2px; }
+  .tab { flex:none; padding:7px 12px; border-radius:999px; background:#24242e; font-size:14px; font-weight:700;
+    border:2px solid transparent; color:#f2f2f5; }
+  .tab.me { box-shadow:0 0 0 2px rgba(255,255,255,.35) inset; }
+  .tab .fl { font-size:11px; color:#ff8a8a; }
+  #boardWrap { padding:6px 8px 0; }
+  canvas#board { width:100%; display:block; background:#15151b; border-radius:14px; border:1px solid #2b2b36; touch-action:manipulation; }
+  #panel { padding:10px; }
+  .shoprow { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; }
+  .shop { flex:none; width:104px; background:#1f1f28; border:2px solid #33333f; border-radius:12px;
+    padding:9px 8px; text-align:center; color:#f2f2f5; }
+  .shop.sel { border-color:#f5c518; }
+  .shop .nm { font-size:14px; font-weight:800; display:block; }
+  .shop .st { font-size:11px; color:#a7a7b3; display:block; margin:3px 0; line-height:1.35; }
+  .shop .cost { color:#ffd94d; font-weight:800; font-size:14px; }
+  .shop:disabled { opacity:.38; }
+  .lbl { font-size:12px; color:#a7a7b3; text-transform:uppercase; letter-spacing:1px; margin:12px 0 6px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { padding:8px 13px; border-radius:999px; background:#24242e; font-weight:700; font-size:14px; border:2px solid transparent; color:#f2f2f5; }
+  .chip.sel { border-color:#ff5d5d; background:#3a2226; }
+  #armyLine { font-size:14px; color:#cfcfda; margin-top:6px; }
+  #statusLine { font-size:15px; color:#cfcfda; padding:6px 2px; min-height:22px; }
+  #resultsCard { display:none; }
+  #resultsCard ul { margin:6px 0; padding-left:18px; }
+  #resultsCard li { margin:4px 0; font-size:15px; }
+  /* overlays */
+  .ovl { display:none; position:fixed; inset:0; background:rgba(8,8,12,.88); z-index:40;
+    align-items:flex-start; justify-content:center; overflow-y:auto; padding:22px 12px; }
+  .ovl.on { display:flex; }
+  .sheet { background:#1d1d26; border:1px solid #34343f; border-radius:16px; padding:18px;
+    width:100%; max-width:430px; }
+  .sheet h2 { margin:2px 0 10px; font-size:20px; }
+  .pinrow { display:flex; gap:8px; justify-content:center; margin:12px 0; }
+  .pinrow span { width:16px; height:16px; border-radius:50%; border:2px solid #55555f; display:block; }
+  .pinrow span.f { background:#f5c518; border-color:#f5c518; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:260px; margin:0 auto; }
+  .pad button { padding:15px; font-size:19px; font-weight:700; }
+  .krow { display:flex; align-items:center; gap:8px; margin:10px 0; }
+  .krow .kn { flex:1; font-size:15px; }
+  .krow button { padding:8px 13px; font-weight:800; }
+  .kval { min-width:34px; text-align:center; font-weight:800; color:#ffd94d; }
+  .helpbody { font-size:14.5px; line-height:1.55; color:#dcdce4; }
+  .helpbody b { color:#fff; }
+  #toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#f5c518; color:#141414;
+    font-weight:700; padding:11px 18px; border-radius:999px; display:none; z-index:60; max-width:92vw; text-align:center; }
+  a.hub { color:#9fd0ff; text-decoration:none; font-size:14px; }
+</style>
+</head>
+<body>
+
+<div id="scrHome" class="screen on">
+  <div class="wrap">
+    <h1>🛡️ DEFENDERS</h1>
+    <div class="sub">Build your fortress. March your army. Plant 3 flags to capture a base. Last color standing wins.</div>
+    <div class="card">
+      <div class="lbl" style="margin-top:0">Your name</div>
+      <input type="text" id="nameIn" class="nameIn" maxlength="14" placeholder="Your name" autocomplete="off">
+    </div>
+    <button class="bigbtn primary" id="btnHost">HOST A GAME</button>
+    <button class="bigbtn" id="btnSolo">SOLO vs AI</button>
+    <div class="card">
+      <div class="lbl" style="margin-top:0">Join with a code</div>
+      <input type="text" id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off">
+      <button class="bigbtn" id="btnJoin" style="margin-bottom:0">JOIN</button>
+    </div>
+    <div style="text-align:center;margin-top:16px"><a class="hub" href="index.html">← All games</a>
+    &nbsp;·&nbsp;<a class="hub" href="#" id="helpLink">How to play</a></div>
+  </div>
+</div>
+
+<div id="scrLobby" class="screen">
+  <div class="wrap">
+    <h1 id="lobbyTitle">Lobby</h1>
+    <div class="sub" id="lobbySub">Everyone join the host's hotspot Wi-Fi, then enter the code.</div>
+    <div class="card" id="codeCard">
+      <div class="code" id="lobbyCode">····</div>
+      <div id="qr"></div>
+      <div class="dim" style="text-align:center">Scan to join</div>
+    </div>
+    <div class="card" id="lobbyPlayers"></div>
+    <div id="lobbyHostBtns">
+      <button class="bigbtn" id="btnAddAi">+ ADD AI PLAYER</button>
+      <button class="bigbtn primary" id="btnStart">START GAME</button>
+    </div>
+    <div class="dim" id="lobbyWait" style="text-align:center;display:none">Waiting for the host to start…</div>
+    <button class="bigbtn" id="btnLeaveLobby">LEAVE</button>
+  </div>
+</div>
+
+<div id="scrGame" class="screen">
+  <div id="topbar">
+    <span class="pill" id="roundPill">R1</span>
+    <span class="pill" id="phasePill">BUILD</span>
+    <span class="pill" id="fundsPill">💰 0</span>
+    <span class="sp"></span>
+    <button class="iconbtn" id="btnHelp2">?</button>
+    <button class="iconbtn" id="btnLeaveGame">Leave</button>
+  </div>
+  <div id="tabs"></div>
+  <div id="boardWrap"><canvas id="board" width="1000" height="700"></canvas></div>
+  <div id="panel">
+    <div id="buildPanel">
+      <div class="lbl">Towers — tap a card, then tap a plot</div>
+      <div class="shoprow" id="towerShop"></div>
+      <div class="lbl">Army — tap to recruit</div>
+      <div class="shoprow" id="unitShop"></div>
+      <div id="armyLine"></div>
+      <div class="lbl">Attack target</div>
+      <div class="chips" id="targetChips"></div>
+      <button class="bigbtn primary" id="btnReady">READY ✓</button>
+    </div>
+    <div id="battlePanel" style="display:none">
+      <div id="statusLine"></div>
+    </div>
+    <div class="card" id="resultsCard">
+      <h2 style="margin:2px 0 6px;font-size:18px" id="resultsTitle">Round over</h2>
+      <ul id="resultsList"></ul>
+      <button class="bigbtn primary" id="btnNextRound" style="display:none">NEXT ROUND →</button>
+      <div class="dim" id="resultsWait" style="display:none">Waiting for the host…</div>
+    </div>
+    <div class="card" id="overCard" style="display:none">
+      <h2 style="margin:2px 0 6px;font-size:20px" id="overTitle">🏆</h2>
+      <div id="overBoard"></div>
+      <button class="bigbtn primary" id="btnRematch" style="display:none">REMATCH</button>
+      <div class="dim" id="overWait" style="display:none">Waiting for the host…</div>
+    </div>
+  </div>
+</div>
+
+<div class="ovl" id="pinOvl">
+  <div class="sheet">
+    <h2>Admin PIN</h2>
+    <div class="pinrow" id="pinDots"><span></span><span></span><span></span><span></span></div>
+    <div class="pad" id="pinPad"></div>
+    <button class="bigbtn" id="btnPinCancel">Cancel</button>
+  </div>
+</div>
+
+<div class="ovl" id="adminOvl">
+  <div class="sheet">
+    <h2>⚙️ Host admin</h2>
+    <div id="adminRows"></div>
+    <button class="bigbtn primary" id="btnAdminClose">DONE</button>
+  </div>
+</div>
+
+<div class="ovl" id="helpOvl">
+  <div class="sheet">
+    <h2>How to play</h2>
+    <div class="helpbody">
+      <p><b>Goal:</b> be the last color standing. Capture every other base.</p>
+      <p><b>Each round:</b> 1 minute to build. Buy towers on your plots, recruit an army, pick a target by name. Battles then play out everywhere at once.</p>
+      <p><b>Flags:</b> if your core takes any damage in a round, the attacker who hurt it most plants a flag at your base. <b>3 flags and you're captured</b> by whoever planted the most — you keep your base, army and funds, but you fight for their side now, and everyone you captured flips with you. If the flags are split with no winner, you lose everything and restart with 100 funds.</p>
+      <p><b>Money:</b> income every round, plus a bounty of 25% of the cost of anything your towers or units kill. Surviving units come home and fight again next round.</p>
+      <p><b>Leaving:</b> a player who leaves splits their funds among the others — a captured ally's funds stay inside their side.</p>
+    </div>
+    <button class="bigbtn primary" id="btnHelpClose">GOT IT</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+/* ================= transport =================
+   Same pattern as the other AITSR games: Firestore message bus on the
+   shared paint-garden project, path games/defenders/matches/{code}/
+   messages, CREATE-only docs shaped {from, type, to, t, dataJson}.
+   WebRTC star on top: the HOST is always the offerer, every joiner
+   answers, one reliable "game" data channel per joiner. Firestore is
+   only the pairing channel; once a channel opens, that player's game
+   traffic rides it and Firestore writes for them stop. A player whose
+   channel never opens simply plays over the bus (silent fallback).
+   BroadcastChannel mirrors everything for same-browser tab testing.
+   Cost guards: bus listener only reads messages newer than attach
+   time; state broadcasts are change-driven plus a slow heartbeat. */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
+  authDomain: "paint-garden.firebaseapp.com",
+  projectId: "paint-garden",
+  storageBucket: "paint-garden.firebasestorage.app",
+  messagingSenderId: "385292682503",
+  appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
+  measurementId: "G-6NGD6YSB52"
+};
+var GAME_SLUG = "defenders";
+var ADMIN_PIN = "4709";
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function makeCode(){ var s=""; for(var i=0;i<4;i++) s+=CODE_ALPHABET[Math.floor(Math.random()*CODE_ALPHABET.length)]; return s; }
+function qs(name){ return new URLSearchParams(location.search).get(name); }
+function $(id){ return document.getElementById(id); }
+
+var Bus = {
+  db:null, col:null, bc:null, code:null, role:null, cid:null, unsub:null,
+  onMsg:null,
+  init:function(code, role, onMsg){
+    this.code=code; this.role=role; this.cid = Math.random().toString(36).slice(2,10);
+    this.onMsg = onMsg;
+    try{
+      if(window.firebase && FIREBASE_CONFIG.apiKey.indexOf("__")!==0){
+        if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        this.db = firebase.firestore();
+        this.col = this.db.collection("games").doc(GAME_SLUG).collection("matches").doc(code).collection("messages");
+        var self=this;
+        this.unsub = this.col.where("t", ">", Date.now() - 5000).onSnapshot(function(snap){
+          snap.docChanges().forEach(function(ch){
+            if(ch.type==="removed") return;
+            var raw = ch.doc.data();
+            if(raw.from === self.cid) return;
+            var d = null;
+            try{ d = JSON.parse(raw.dataJson || "{}"); }catch(e){ return; }
+            d._id = ch.doc.id; d.t = raw.t; d._from = raw.from;
+            self.deliver(d, raw.from);
+          });
+        }, function(err){ console.warn("bus listen", err); });
+      }
+    }catch(e){ console.warn("bus init", e); }
+    try{
+      this.bc = new BroadcastChannel("df-"+code);
+      var self2=this;
+      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ self2.deliver(d, d._from); } };
+    }catch(e){}
+    Peers.init(role);
+    return this;
+  },
+  deliver:function(d, fromCid){
+    if(!d) return;
+    if (Peers.handle(d, fromCid)) return;
+    if (d.to && d.to!=="host" && d.to!==this.cid) return;   // addressed elsewhere
+    if (this.role!=="host" && d.to==="host") return;          // joiners never take host mail
+    if (this.onMsg){ try{ this.onMsg(d, fromCid); }catch(e){ console.warn("bus msg", e); } }
+  },
+  sendRaw:function(payload){
+    payload.t = Date.now();
+    if(this.col){
+      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:(payload.to || ''), t:payload.t,
+                  dataJson: JSON.stringify(payload) };
+      this.col.add(msg).catch(function(e){ console.warn("bus send", e); });
+    }
+    if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
+  },
+  // Joiner -> host, or host -> one joiner (toCid). Channel first, bus fallback.
+  sendTo:function(toCid, payload){
+    payload.to = (this.role==="host") ? toCid : "host";
+    if (Peers.trySend(toCid, payload)) return;
+    this.sendRaw(payload);
+  },
+  // Host -> everyone. Channel copies go per player; one bus copy covers
+  // fallback players (channel players dedupe by seq in the payload).
+  broadcast:function(payload){
+    Peers.broadcast(payload);
+    this.sendRaw(payload);
+  }
+};
+
+/* ================= WebRTC star =================
+   Host offers to each joiner on hello; joiner answers. ICE trickles,
+   candidates arriving before the remote description are queued.
+   SDP rides the bus envelope, chunked at 6000 chars if oversized.
+   Handshake budget 8s, then that player stays on the bus. */
+var RTC_TIMEOUT_MS = 8000;
+
+function newPeerRec(){
+  return { pc:null, ch:null, open:false, iceQ:[], parts:{}, state:"idle", timer:null };
+}
+var Peers = {
+  role:null, map:{}, mine:null,   // host: map[cid]=rec ; joiner: mine=rec
+  enabled: (typeof window!=="undefined" && !!window.RTCPeerConnection),
+  init:function(role){ this.role = role; this.map = {}; this.mine = null; },
+
+  handle:function(d, fromCid){
+    if (!d || !fromCid) return false;
+    var k = d.kind || "";
+    if (k==="rtc-offer" || k==="rtc-answer" || k==="rtc-ice"){
+      if (d.to && d.to!=="host" && d.to!==Bus.cid) return true;
+      if (Bus.role!=="host" && d.to==="host") return true;
+      if (!this.enabled) return true;
+      if (k==="rtc-offer") this.onOffer(d, fromCid);
+      else if (k==="rtc-answer") this.onAnswer(d, fromCid);
+      else this.onIce(d, fromCid);
+      return true;
+    }
+    if (this.enabled && Bus.role==="host" && k==="hello") this.offer(fromCid);
+    return false;
+  },
+  recFor:function(cid){
+    if (Bus.role==="host"){
+      if (!this.map[cid]) this.map[cid] = newPeerRec();
+      return this.map[cid];
+    }
+    if (!this.mine) this.mine = newPeerRec();
+    return this.mine;
+  },
+  sig:function(kind, toCid, fields){
+    var p = {kind:kind, to:(Bus.role==="host" ? toCid : "host")};
+    for (var k in fields) p[k] = fields[k];
+    Bus.sendRaw(p);
+  },
+  sendSdp:function(kind, toCid, sdp){
+    var probe = JSON.stringify({kind:kind, to:toCid, sdp:sdp});
+    if (probe.length <= 7500){ this.sig(kind, toCid, {sdp:sdp}); return; }
+    var CH = 6000, n = Math.ceil(sdp.length / CH);
+    for (var i=0; i<n; i++)
+      this.sig(kind, toCid, {pi:i, pn:n, data:sdp.slice(i*CH, i*CH+CH)});
+  },
+  sdpIn:function(rec, d, kind, fromCid){
+    if (typeof d.sdp === "string") return d.sdp;
+    if (typeof d.data === "string" && typeof d.pn === "number" && d.pn > 0){
+      var key = fromCid + ":" + kind;
+      var buf = rec.parts[key];
+      if (!buf){ buf = rec.parts[key] = {parts:{}, n:d.pn, got:0}; }
+      if (buf.parts[d.pi] === undefined){ buf.parts[d.pi] = d.data; buf.got++; }
+      if (buf.got < buf.n) return null;
+      var s = "";
+      for (var i=0; i<buf.n; i++) s += buf.parts[i] || "";
+      delete rec.parts[key];
+      return s;
+    }
+    return "";
+  },
+  wirePc:function(rec, remoteCid){
+    var self = this;
+    var pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    rec.pc = pc;
+    pc.onicecandidate = function(ev){
+      if (ev.candidate) self.sig("rtc-ice", remoteCid, {cand: JSON.stringify(ev.candidate.toJSON())});
+    };
+    pc.onconnectionstatechange = function(){
+      if (pc.connectionState==="failed" || pc.connectionState==="closed") self.drop(rec, remoteCid);
+    };
+    return pc;
+  },
+  wireCh:function(rec, ch, remoteCid){
+    rec.ch = ch;
+    ch.onopen = function(){
+      rec.open = true; rec.state = "open";
+      if (rec.timer){ clearTimeout(rec.timer); rec.timer = null; }
+      Game.onChannelOpen(remoteCid);
+    };
+    ch.onclose = function(){ self.drop(rec, remoteCid); };
+    var self = this;
+    ch.onmessage = function(ev){
+      var d = null;
+      try{ d = JSON.parse(ev.data); }catch(e){ return; }
+      if (d){ d._from = remoteCid; Bus.deliver(d, remoteCid); }
+    };
+  },
+  armTimer:function(rec, remoteCid){
+    var self = this;
+    if (rec.timer) clearTimeout(rec.timer);
+    rec.timer = setTimeout(function(){
+      rec.timer = null;
+      if (rec.state==="connecting"){ rec.state = "dead"; }  // bus fallback for this player
+    }, RTC_TIMEOUT_MS);
+  },
+  drop:function(rec, remoteCid){
+    var was = rec.open;
+    rec.open = false;
+    try{ if (rec.pc) rec.pc.close(); }catch(e){}
+    rec.pc = null; rec.ch = null; rec.state = "idle";
+    if (Bus.role==="host") delete this.map[remoteCid];
+    if (was) Game.onChannelClosed(remoteCid);
+  },
+  /* host side */
+  offer:function(cid){
+    if (!this.enabled || Bus.role!=="host") return;
+    var rec = this.recFor(cid);
+    if (rec.state==="connecting" || rec.state==="open") return;
+    var self = this;
+    rec.state = "connecting"; rec.iceQ = [];
+    var pc = this.wirePc(rec, cid);
+    var ch = pc.createDataChannel("game");
+    this.wireCh(rec, ch, cid);
+    pc.createOffer().then(function(off){
+      return pc.setLocalDescription(off);
+    }).then(function(){
+      self.sendSdp("rtc-offer", cid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc offer", e); rec.state = "dead"; });
+    this.armTimer(rec, cid);
+  },
+  onAnswer:function(d, fromCid){
+    if (Bus.role!=="host") return;
+    var rec = this.recFor(fromCid);
+    if (!rec.pc || rec.state!=="connecting") return;
+    if (rec.pc.signalingState==="stable") return;
+    var sdp = this.sdpIn(rec, d, "rtc-answer", fromCid);
+    if (sdp===null) return;
+    rec.pc.setRemoteDescription({type:"answer", sdp:sdp}).then(function(){
+      Peers.flushIce(rec);
+    }).catch(function(e){ console.warn("rtc answer sr", e); });
+  },
+  /* joiner side */
+  onOffer:function(d, fromCid){
+    if (Bus.role==="host") return;
+    var rec = this.recFor(fromCid);
+    if (rec.state==="open") return;
+    if (rec.state==="connecting" && rec.pc) return;
+    var sdp = this.sdpIn(rec, d, "rtc-offer", fromCid);
+    if (sdp===null) return;
+    var self = this;
+    if (rec.pc){ try{ rec.pc.close(); }catch(e){} }
+    rec.state = "connecting";
+    var pc = this.wirePc(rec, fromCid);
+    pc.ondatachannel = function(ev){ self.wireCh(rec, ev.channel, fromCid); };
+    this.armTimer(rec, fromCid);
+    pc.setRemoteDescription({type:"offer", sdp:sdp}).then(function(){
+      self.flushIce(rec);
+      return pc.createAnswer();
+    }).then(function(ans){
+      return pc.setLocalDescription(ans);
+    }).then(function(){
+      self.sendSdp("rtc-answer", fromCid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc answer", e); rec.state = "dead"; });
+  },
+  onIce:function(d, fromCid){
+    var rec = (Bus.role==="host") ? this.map[fromCid] : this.mine;
+    if (!rec) return;
+    var c = null;
+    try{ c = JSON.parse(d.cand || "null"); }catch(e){}
+    if (!c) return;
+    if (rec.pc && rec.pc.remoteDescription && rec.pc.remoteDescription.type){
+      rec.pc.addIceCandidate(c).catch(function(){});
+    } else {
+      rec.iceQ.push(c);
+    }
+  },
+  flushIce:function(rec){
+    if (!rec.pc) return;
+    var pc = rec.pc, q = rec.iceQ; rec.iceQ = [];
+    q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+  },
+  trySend:function(toCid, payload){
+    if (!this.enabled) return false;
+    var rec = (Bus.role==="host") ? this.map[toCid] : this.mine;
+    if (!rec || !rec.open || !rec.ch || rec.ch.readyState!=="open") return false;
+    try{ rec.ch.send(JSON.stringify(payload)); return true; }catch(e){ return false; }
+  },
+  broadcast:function(payload){
+    if (Bus.role!=="host") return;
+    for (var cid in this.map){
+      var rec = this.map[cid];
+      if (rec.open && rec.ch && rec.ch.readyState==="open"){
+        try{ rec.ch.send(JSON.stringify(payload)); }catch(e){}
+      }
+    }
+  },
+  anyOpen:function(){
+    if (Bus.role==="host") return false;
+    return !!(this.mine && this.mine.open);
+  }
+};
+</script>
+<script>
+/* ================= Defenders: definitions + host game =================
+   Pure logic, no DOM — the host runs this and broadcasts snapshots.
+   Rules per defenders-spec-2026-12-23.md (Phase 1 scope):
+   16 plots, 3 towers (gun/railgun/rockets), 3 units (soldier/tank/
+   bomber), 60s build, flags capture (3 flags, plurality wins, split
+   = reset), bounties, carry-over armies, leave = funds split. */
+var COLORS = [
+  { id:"red",    hex:"#e5484d" },
+  { id:"blue",   hex:"#3e8ef7" },
+  { id:"green",  hex:"#46a758" },
+  { id:"orange", hex:"#f76b15" },
+  { id:"purple", hex:"#9e6bf0" }
+];
+var UNIT_DEFS = {
+  soldier: { name:"Soldier", cost:10, hp:24,  dmg:3,  rof:1.0, speed:10,  range:7 },
+  tank:    { name:"Tank",    cost:50, hp:150, dmg:12, rof:0.5, speed:5,   range:7 },
+  bomber:  { name:"Bomber",  cost:20, hp:18,  dmg:12, rof:0,   speed:11,  range:0, aoe:8 }
+};
+var TOWER_DEFS = {
+  gun:     { name:"Gun Tower", cost:30, hp:40, dmg:4,  rof:2.0,  range:14 },
+  railgun: { name:"Railgun",   cost:70, hp:80, dmg:40, rof:0.25, range:24 },
+  rockets: { name:"Rockets",   cost:65, hp:85, dmg:18, rof:0.4,  range:20, aoe:7 }
+};
+/* Board geometry, logical 100x70. One winding path, 16 plots. */
+var PATH_PTS = [[-4,35],[20,35],[20,15],[50,15],[50,55],[80,55],[80,35],[97,35]];
+var CORE_POS = { x:97, y:35 };
+var PLOTS = [[10,27],[10,43],[27,27],[13,10],[35,7],[35,23],[43,35],[58,20],
+             [58,47],[43,62],[65,63],[73,45],[88,47],[88,25],[27,47],[73,20]];
+var PATH_SEGS = [], PATH_LEN = 0;
+(function(){
+  for (var i=0;i<PATH_PTS.length-1;i++){
+    var a=PATH_PTS[i], b=PATH_PTS[i+1];
+    var len=Math.hypot(b[0]-a[0], b[1]-a[1]);
+    PATH_SEGS.push({ ax:a[0], ay:a[1], bx:b[0], by:b[1], len:len, start:PATH_LEN });
+    PATH_LEN += len;
+  }
+})();
+function pathPos(d){
+  if (d<=0) return { x:PATH_PTS[0][0], y:PATH_PTS[0][1] };
+  for (var i=0;i<PATH_SEGS.length;i++){
+    var s=PATH_SEGS[i];
+    if (d<=s.start+s.len || i===PATH_SEGS.length-1){
+      var f = s.len ? Math.min(1, Math.max(0,(d-s.start)/s.len)) : 0;
+      return { x:s.ax+(s.bx-s.ax)*f, y:s.ay+(s.by-s.ay)*f };
+    }
+  }
+  return { x:CORE_POS.x, y:CORE_POS.y };
+}
+function dist2(ax,ay,bx,by){ var dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; }
+
+var DEFAULT_SETTINGS = { startFunds:100, incomeBase:40, incomeGrowth:5,
+  bountyPct:25, flagsToCapture:3, buildSec:60, roundCapSec:600 };
+
+var HG = {
+  phase:"lobby", time:0, round:0, phaseAt:0,
+  players:{}, order:[], bases:{}, pools:{},
+  targets:{}, ready:{}, battles:{}, shots:[],
+  settings:null, lastEvents:[], winner:null, hostPid:null, seq:0,
+
+  reset:function(){
+    this.phase="lobby"; this.time=0; this.round=0; this.phaseAt=0;
+    this.players={}; this.order=[]; this.bases={}; this.pools={};
+    this.targets={}; this.ready={}; this.battles={}; this.shots=[];
+    this.settings=Object.assign({}, DEFAULT_SETTINGS);
+    this.lastEvents=[]; this.winner=null; this.hostPid=null; this.seq=0;
+  },
+  incomeFor:function(round){ return this.settings.incomeBase + this.settings.incomeGrowth*(round-1); },
+
+  addPlayer:function(cid, name, ai){
+    if (this.order.length>=5) return null;
+    var pid = "p" + (++this.seq);
+    var used = {}; this.order.forEach(function(q){ used[this.players[q].color]=1; }, this);
+    var color = 0; while (used[color]) color++;
+    this.players[pid] = { pid:pid, cid:cid||null, name:name||("Player "+this.order.length+1),
+      color:color, parent:null, convertedAt:0, funds:0, ai:!!ai, away:false, left:false,
+      wins:0, joinedSeq:this.seq };
+    this.order.push(pid);
+    this.bases[pid] = { towers:{}, coreHp:100, flags:[] };
+    this.pools[pid] = [];
+    if (!this.hostPid && !ai) this.hostPid = pid;
+    return pid;
+  },
+  inGame:function(pid){ return !!this.players[pid] && !this.players[pid].left; },
+  activePids:function(){ return this.order.filter(function(p){ return this.inGame(p); }, this); },
+  rootOf:function(pid){
+    var seen={}, cur=pid;
+    while (this.players[cur] && this.players[cur].parent && !seen[cur]){ seen[cur]=1; cur=this.players[cur].parent; }
+    return cur;
+  },
+  effColor:function(pid){ return this.players[this.rootOf(pid)].color; },
+
+  setColor:function(pid, color){
+    if (this.phase!=="lobby" || !this.inGame(pid)) return;
+    for (var i=0;i<this.order.length;i++){ var q=this.order[i];
+      if (q!==pid && this.inGame(q) && this.players[q].color===color) return; }
+    this.players[pid].color = color;
+  },
+
+  startGame:function(){
+    if (this.phase!=="lobby" || this.activePids().length<2) return false;
+    this.order.forEach(function(pid){
+      var p=this.players[pid]; if (p.left) return;
+      p.parent=null; p.funds=this.settings.startFunds;
+      this.bases[pid]={ towers:{}, coreHp:100, flags:[] }; this.pools[pid]=[];
+    }, this);
+    this.winner=null; this.round=0;
+    this.enterBuild();
+    return true;
+  },
+  enterBuild:function(){
+    this.round++;
+    this.phase="build"; this.phaseAt=this.time;
+    this.targets={}; this.ready={}; this.battles={};
+    var inc=this.incomeFor(this.round);
+    this.activePids().forEach(function(pid){
+      this.players[pid].funds += inc;
+      this.bases[pid].coreHp = 100;
+      if (this.players[pid].ai) this.aiDecide(pid);
+    }, this);
+  },
+
+  /* ---------- player intents ---------- */
+  intent:function(pid, m){
+    if (!this.inGame(pid) || !m) return;
+    var p=this.players[pid];
+    if (m.t==="color"){ this.setColor(pid, m.color|0); return; }
+    if (m.t==="leave"){ this.leave(pid); return; }
+    if (this.phase==="build"){
+      if (m.t==="buyTower"){
+        var td=TOWER_DEFS[m.type], base=this.bases[pid];
+        if (!td || base.towers[m.plot] || m.plot<0 || m.plot>=PLOTS.length) return;
+        if (p.funds<td.cost) return;
+        p.funds-=td.cost;
+        base.towers[m.plot]={ type:m.type, hp:td.hp, max:td.hp, invested:td.cost, cd:0 };
+      } else if (m.t==="buyUnit"){
+        var ud=UNIT_DEFS[m.type];
+        if (!ud || p.funds<ud.cost) return;
+        p.funds-=ud.cost;
+        this.pools[pid].push({ type:m.type, hp:ud.hp, max:ud.hp });
+      } else if (m.t==="target"){
+        var tp=m.target;
+        if (tp===null || tp===undefined){ this.targets[pid]=null; return; }
+        if (!this.inGame(tp) || tp===pid) return;
+        if (this.rootOf(tp)===this.rootOf(pid)) return;
+        this.targets[pid]=tp;
+      } else if (m.t==="ready"){
+        this.ready[pid]=true;
+        var all=true;
+        this.activePids().forEach(function(q){ if (!this.ready[q] && !this.players[q].away && !this.players[q].ai) all=false; }, this);
+        if (all) this.enterBattle();
+      }
+    }
+  },
+
+  leave:function(pid){
+    var p=this.players[pid]; if (!p || p.left) return;
+    if (pid===this.hostPid && this.phase!=="lobby"){ this.phase="over"; this.winner=null; p.left=true; return; }
+    if (this.phase==="battle"){ p.away=true; p.pendingLeave=true; return; }
+    this.processLeave(pid);
+  },
+  processLeave:function(pid){
+    var p=this.players[pid]; if (!p || p.left) return;
+    p.left=true;
+    /* funds split: an ally's funds stay in the side, a root's go to all */
+    var root=this.rootOf(pid), recips;
+    if (root!==pid) recips=this.activePids().filter(function(q){ return q!==pid && this.rootOf(q)===root; }, this);
+    else recips=this.activePids().filter(function(q){ return q!==pid; });
+    if (recips.length){
+      var share=Math.floor(p.funds/recips.length);
+      recips.forEach(function(q){ this.players[q].funds+=share; }, this);
+    }
+    p.funds=0;
+    /* re-parent converts */
+    var children=this.order.filter(function(q){ return this.players[q].parent===pid && !this.players[q].left; }, this);
+    if (root===pid){
+      if (children.length){
+        var self2=this;
+        children.sort(function(a,b){ return (self2.players[a].convertedAt||self2.players[a].joinedSeq)-(self2.players[b].convertedAt||self2.players[b].joinedSeq); });
+        var heir=children[0];
+        this.players[heir].parent=null; this.players[heir].color=p.color;
+        children.slice(1).forEach(function(q){ this.players[q].parent=heir; }, this);
+      }
+    } else {
+      children.forEach(function(q){ this.players[q].parent=p.parent; }, this);
+    }
+    delete this.bases[pid]; this.pools[pid]=[];
+    delete this.targets[pid];
+    for (var q in this.targets) if (this.targets[q]===pid) this.targets[q]=null;
+    if (this.phase!=="lobby") this.checkWin();
+  },
+
+  /* ---------- AI ---------- */
+  aiDecide:function(pid){
+    var p=this.players[pid], base=this.bases[pid];
+    var template=["gun","gun","railgun","rockets","gun","railgun","rockets","gun",
+                  "railgun","rockets","gun","railgun","rockets","gun","railgun","rockets"];
+    var built=Object.keys(base.towers).length;
+    var reserve = this.round<=2 ? 30 : 20;
+    while (built<16){
+      var type=template[built], td=TOWER_DEFS[type];
+      if (p.funds-reserve < td.cost) break;
+      var plot=-1; for (var i=0;i<PLOTS.length;i++) if (!base.towers[i]){ plot=i; break; }
+      if (plot<0) break;
+      p.funds-=td.cost; base.towers[plot]={ type:type, hp:td.hp, max:td.hp, invested:td.cost, cd:0 };
+      built++;
+    }
+    var guard=0;
+    while (p.funds>=10 && guard++<60){
+      var r=Math.random();
+      if (p.funds>=70 && r<0.3){ p.funds-=UNIT_DEFS.tank.cost; this.pools[pid].push({type:"tank",hp:UNIT_DEFS.tank.hp,max:UNIT_DEFS.tank.hp}); }
+      else if (p.funds>=20 && r<0.45){ p.funds-=UNIT_DEFS.bomber.cost; this.pools[pid].push({type:"bomber",hp:UNIT_DEFS.bomber.hp,max:UNIT_DEFS.bomber.hp}); }
+      else if (p.funds>=10){ p.funds-=UNIT_DEFS.soldier.cost; this.pools[pid].push({type:"soldier",hp:UNIT_DEFS.soldier.hp,max:UNIT_DEFS.soldier.hp}); }
+      else break;
+      if (p.funds<reserve && Math.random()<0.6) break;
+    }
+    /* target: finish flags first, else weakest base, sometimes richest */
+    var cands=this.activePids().filter(function(q){ return this.rootOf(q)!==this.rootOf(pid); }, this);
+    if (!cands.length){ this.targets[pid]=null; return; }
+    var myRoot=this.rootOf(pid), best=null, bestScore=-1;
+    cands.forEach(function(q){
+      var flags=this.bases[q].flags.filter(function(f){ return f===pid; }).length;
+      var towerHp=0; for (var k in this.bases[q].towers) towerHp+=this.bases[q].towers[k].hp;
+      var score=flags*300 - towerHp + Math.random()*40;
+      if (Math.random()<0.2) score += this.players[q].funds*0.5;
+      if (score>bestScore){ bestScore=score; best=q; }
+    }, this);
+    this.targets[pid]=best;
+  },
+
+  /* ---------- battle ---------- */
+  enterBattle:function(){
+    this.phase="battle"; this.phaseAt=this.time; this.battles={};
+    this.activePids().forEach(function(pid){
+      var tp=this.targets[pid];
+      if (!tp || !this.bases[tp] || !this.pools[pid].length) return;
+      var b=this.battles[tp] || (this.battles[tp]={ units:[], coreDmgBy:{}, dmgOrder:[], done:false });
+      var army=this.pools[pid]; this.pools[pid]=[];
+      army.forEach(function(u, i){
+        b.units.push({ owner:pid, type:u.type, hp:u.hp, max:u.max,
+          dist:-i*3.5, x:PATH_PTS[0][0], y:PATH_PTS[0][1], cd:0, dead:false });
+      }, this);
+    }, this);
+    if (!Object.keys(this.battles).length) this.enterResolution();
+  },
+  bounty:function(toPid, victimCost){
+    var amt=Math.floor(victimCost*this.settings.bountyPct/100);
+    if (amt>0 && this.inGame(toPid)) this.players[toPid].funds+=amt;
+    return amt;
+  },
+  explode:function(b, basePid, u){
+    var ud=UNIT_DEFS.bomber, r2=ud.aoe*ud.aoe, base=this.bases[basePid];
+    this.shots.push({ b:basePid, x:u.x, y:u.y, k:"boom" });
+    for (var plot in base.towers){
+      var tw=base.towers[plot], pp=PLOTS[plot];
+      if (dist2(u.x,u.y,pp[0],pp[1])<=r2){
+        tw.hp-=ud.dmg;
+        if (tw.hp<=0){ this.bounty(u.owner, tw.invested); delete base.towers[plot]; }
+      }
+    }
+    if (dist2(u.x,u.y,CORE_POS.x,CORE_POS.y)<=r2) this.hitCore(b, basePid, u.owner, ud.dmg);
+  },
+  hitCore:function(b, basePid, byPid, dmg){
+    var base=this.bases[basePid];
+    if (base.coreHp<=0) return;
+    base.coreHp=Math.max(0, base.coreHp-dmg);
+    if (b.coreDmgBy[byPid]===undefined){ b.coreDmgBy[byPid]=0; b.dmgOrder.push(byPid); }
+    b.coreDmgBy[byPid]+=dmg;
+  },
+  battleTick:function(dt){
+    var capHit = (this.time-this.phaseAt) > this.settings.roundCapSec*1000 - this.settings.buildSec*1000;
+    for (var basePid in this.battles){
+      var b=this.battles[basePid], base=this.bases[basePid];
+      if (!base){ b.done=true; continue; }
+      if (b.done) continue;
+      var i, u, tw, plot;
+      /* towers fire */
+      for (plot in base.towers){
+        tw=base.towers[plot]; tw.cd-=dt;
+        if (tw.cd>0) continue;
+        var td=TOWER_DEFS[tw.type], pp=PLOTS[plot], best=null, bestProg=-1;
+        for (i=0;i<b.units.length;i++){
+          u=b.units[i]; if (u.dead || u.dist<0) continue;
+          if (dist2(pp[0],pp[1],u.x,u.y) <= td.range*td.range && u.dist>bestProg){ best=u; bestProg=u.dist; }
+        }
+        if (best){
+          tw.cd = 1/td.rof;
+          this.shots.push({ b:basePid, x1:pp[0], y1:pp[1], x2:best.x, y2:best.y, k:tw.type });
+          var victims=[best];
+          if (td.aoe){ victims=b.units.filter(function(w){ return !w.dead && w!==best && dist2(best.x,best.y,w.x,w.y)<=td.aoe*td.aoe; }); victims.push(best); }
+          victims.forEach(function(v){
+            v.hp-=td.dmg;
+            if (v.hp<=0 && !v.dead){ v.dead=true; this.bounty(basePid, UNIT_DEFS[v.type].cost);
+              if (v.type==="bomber") this.explode(b, basePid, v); }
+          }, this);
+        }
+      }
+      /* units act */
+      for (i=0;i<b.units.length;i++){
+        u=b.units[i]; if (u.dead) continue;
+        var ud=UNIT_DEFS[u.type];
+        if (u.type==="bomber"){
+          var boom = dist2(u.x,u.y,CORE_POS.x,CORE_POS.y) <= 6.5*6.5;
+          if (!boom) for (plot in base.towers){ var pp2=PLOTS[plot];
+            if (dist2(u.x,u.y,pp2[0],pp2[1])<=6.5*6.5){ boom=true; break; } }
+          if (boom){ u.dead=true; this.explode(b, basePid, u); continue; }
+        } else {
+          var near=null, nearD=1e9;
+          for (plot in base.towers){ var pp3=PLOTS[plot], d3=dist2(u.x,u.y,pp3[0],pp3[1]);
+            if (d3<nearD){ nearD=d3; near=plot; } }
+          u.cd-=dt;
+          if (near!==null && nearD<=ud.range*ud.range){
+            if (u.cd<=0){ u.cd=1/ud.rof; tw=base.towers[near];
+              this.shots.push({ b:basePid, x1:u.x, y1:u.y, x2:PLOTS[near][0], y2:PLOTS[near][1], k:"u" });
+              tw.hp-=ud.dmg;
+              if (tw.hp<=0){ this.bounty(u.owner, tw.invested); delete base.towers[near]; }
+            }
+            continue;
+          }
+          if (dist2(u.x,u.y,CORE_POS.x,CORE_POS.y)<=5.5*5.5){
+            if (u.cd<=0){ u.cd=1/ud.rof; this.hitCore(b, basePid, u.owner, ud.dmg);
+              this.shots.push({ b:basePid, x1:u.x, y1:u.y, x2:CORE_POS.x, y2:CORE_POS.y, k:"u" }); }
+            continue;
+          }
+        }
+        u.dist += ud.speed*dt;
+        var pos=pathPos(Math.max(0,u.dist)); u.x=pos.x; u.y=pos.y;
+      }
+      b.units=b.units.filter(function(w){ return !w.dead; });
+      if (!b.units.length || base.coreHp<=0 || capHit) b.done=true;
+    }
+    var allDone=true;
+    for (var k in this.battles) if (!this.battles[k].done) allDone=false;
+    if (allDone || capHit) this.enterResolution();
+  },
+  enterResolution:function(){
+    /* read core damage per base before battles are cleared */
+    var dmgRec={};
+    for (var bp0 in this.battles){ var bb=this.battles[bp0];
+      dmgRec[bp0]={ by:bb.coreDmgBy, order:bb.dmgOrder }; }
+    /* survivors go home */
+    for (var basePid in this.battles){
+      var b=this.battles[basePid];
+      b.units.forEach(function(u){ if (!u.dead && this.pools[u.owner]) this.pools[u.owner].push({ type:u.type, hp:u.hp, max:u.max }); }, this);
+    }
+    this.battles={};
+    this.lastEvents=[];
+    var self=this;
+    /* flags + captures + resets */
+    this.activePids().forEach(function(pid){
+      var base=self.bases[pid]; if (!base) return;
+      var rec=dmgRec[pid];
+      if (rec && base.coreHp<100){
+        var planter=null, bestDmg=-1;
+        rec.order.forEach(function(q){ if (rec.by[q]>bestDmg){ bestDmg=rec.by[q]; planter=q; } });
+        if (planter && self.inGame(planter)){
+          base.flags.push(planter);
+          self.lastEvents.push({ t:"flag", at:pid, by:planter });
+        }
+      }
+    });
+    this.activePids().slice().forEach(function(pid){
+      var base=self.bases[pid]; if (!base) return;
+      if (base.flags.length>=self.settings.flagsToCapture){
+        var counts={}, best=null, bestN=0, tie=false;
+        base.flags.forEach(function(f){ if (self.inGame(f)){ counts[f]=(counts[f]||0)+1; } });
+        for (var f in counts){ if (counts[f]>bestN){ bestN=counts[f]; best=f; tie=false; } else if (counts[f]===bestN) tie=true; }
+        if (best && !tie){
+          self.players[pid].parent=best; self.players[pid].convertedAt=++self.seq;
+          base.flags=[];
+          self.lastEvents.push({ t:"capture", at:pid, by:best });
+        } else {
+          self.bases[pid]={ towers:{}, coreHp:100, flags:[] };
+          self.pools[pid]=[];
+          self.players[pid].funds=self.settings.startFunds;
+          self.lastEvents.push({ t:"reset", at:pid });
+        }
+      }
+    });
+    /* pending leaves */
+    this.activePids().slice().forEach(function(pid){ if (self.players[pid].pendingLeave){ self.players[pid].pendingLeave=false; self.processLeave(pid); } });
+    if (this.checkWin()) return;
+    this.phase="results"; this.phaseAt=this.time;
+  },
+  checkWin:function(){
+    var roots={};
+    this.activePids().forEach(function(pid){ roots[this.rootOf(pid)]=1; }, this);
+    var keys=Object.keys(roots);
+    if (this.phase!=="lobby" && keys.length===1 && this.activePids().length>=1){
+      this.winner=keys[0]; this.phase="over";
+      if (this.players[this.winner]) this.players[this.winner].wins++;
+      return true;
+    }
+    return false;
+  },
+
+  tick:function(dtMs){
+    this.time+=dtMs;
+    if (this.phase==="build" && this.time-this.phaseAt>=this.settings.buildSec*1000) this.enterBattle();
+    else if (this.phase==="battle") this.battleTick(dtMs/1000);
+    else if (this.phase==="results" && this.time-this.phaseAt>=25000){
+      if (this.activePids().length>=2) this.enterBuild();
+    }
+  },
+
+  snapshot:function(){
+    var players=this.order.map(function(pid){
+      var p=this.players[pid];
+      return { pid:pid, name:p.name, color:p.color, eff:this.effColor(pid), root:this.rootOf(pid),
+        funds:p.funds, ai:p.ai, away:p.away, left:p.left, wins:p.wins, host:pid===this.hostPid };
+    }, this);
+    var bases={}, pools={}, battle=null;
+    this.order.forEach(function(pid){
+      if (!this.bases[pid]) return;
+      var tw=[]; for (var plot in this.bases[pid].towers){ var t=this.bases[pid].towers[plot];
+        tw.push({ plot:+plot, type:t.type, hp:Math.ceil(t.hp), max:t.max }); }
+      bases[pid]={ coreHp:Math.ceil(this.bases[pid].coreHp), flags:this.bases[pid].flags.slice(), towers:tw };
+      pools[pid]=this.pools[pid].map(function(u){ return { type:u.type, hp:Math.ceil(u.hp), max:u.max }; });
+    }, this);
+    if (this.phase==="battle"){
+      battle={};
+      for (var bp in this.battles){
+        battle[bp]=this.battles[bp].units.filter(function(u){ return !u.dead; }).map(function(u){
+          return { o:u.owner, t:u.type, hp:Math.ceil(u.hp), x:Math.round(u.x*10)/10, y:Math.round(u.y*10)/10 };
+        });
+      }
+    }
+    var shots=this.shots; this.shots=[];
+    return { phase:this.phase, round:this.round, timeLeft:this.phase==="build" ? Math.max(0, Math.ceil((this.settings.buildSec*1000-(this.time-this.phaseAt))/1000)) : 0,
+      players:players, bases:bases, pools:pools, targets:Object.assign({}, this.targets),
+      ready:Object.assign({}, this.ready), battle:battle, shots:shots,
+      events:this.lastEvents, winner:this.winner, settings:this.settings };
+  }
+};
+HG.reset();
+
+if (typeof module!=="undefined" && module.exports) module.exports={ HG:HG, UNIT_DEFS:UNIT_DEFS, TOWER_DEFS:TOWER_DEFS, PLOTS:PLOTS, PATH_PTS:PATH_PTS, pathPos:pathPos };
+</script>
+<script>
+/* ================= Defenders UI + net glue ================= */
+function esc(s){ return String(s||"").replace(/[&<>\"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block";
+  clearTimeout(t._h); t._h=setTimeout(function(){ t.style.display="none"; }, 2400); }
+function wakeLock(){ try{ if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function(){}); }catch(e){} }
+
+var role=null, code=null, myPid=null, snap=null, viewPid=null, selTower=null;
+var hostTimer=null, bseq=0, lastJson="", lastSentAt=0;
+var prevSnap=null, prevAt=0, curAt=0, fx=[];
+var AI_NAMES=["Bot Max","Bot Ivy","Bot Rex","Bot Zoe","Bot Pip"];
+var isSolo=false;
+
+function myName(){ return ($("nameIn").value||"").trim() || "Player"; }
+function show(id){ ["scrHome","scrLobby","scrGame"].forEach(function(s){ $(s).classList.toggle("on", s===id); }); }
+function playerByPid(pid){ if (!snap) return null;
+  for (var i=0;i<snap.players.length;i++) if (snap.players[i].pid===pid) return snap.players[i]; return null; }
+function colorHex(idx){ return COLORS[idx % COLORS.length].hex; }
+function effHex(p){ return colorHex(p.eff); }
+
+/* ---------- host ---------- */
+function startHost(solo){
+  isSolo=solo; role="host";
+  HG.reset();
+  code = solo ? "SOLO" : makeCode();
+  if (!solo) Bus.init(code, "host", onNetMsg);
+  myPid = HG.addPlayer(solo?null:Bus.cid, myName(), false);
+  HG.players[myPid].cid = solo?null:Bus.cid;
+  wakeLock();
+  if (solo){ HG.addPlayer(null, AI_NAMES[0], true); HG.addPlayer(null, AI_NAMES[1], true); HG.addPlayer(null, AI_NAMES[2], true); }
+  viewPid = myPid;
+  $("lobbyCode").textContent = code;
+  $("codeCard").style.display = solo ? "none" : "block";
+  $("lobbySub").textContent = solo ? "Add or remove AI, then start." :
+    "Everyone join this phone's hotspot Wi-Fi, open the game, and enter the code.";
+  $("qr").innerHTML="";
+  if (!solo && window.qrcode){
+    try{ var q=qrcode(0,"M"); q.addData(location.origin+location.pathname+"?c="+code); q.make();
+      $("qr").innerHTML=q.createTableTag({cellSize:3, margin:8}); }catch(e){}
+  }
+  show("scrLobby");
+  clearInterval(hostTimer);
+  hostTimer=setInterval(function(){
+    HG.tick(100);
+    pushState(false);
+  }, 100);
+  pushState(true);
+}
+function allChannelsOpen(){
+  if (isSolo) return true;
+  var any=false;
+  for (var cid in Peers.map){ any=true; if (!Peers.map[cid].open) return false; }
+  return any;
+}
+function pushState(force){
+  var s=HG.snapshot(), j=JSON.stringify(s), now=Date.now();
+  var battle = s.phase==="battle";
+  if (!force && !battle && j===lastJson && now-lastSentAt<1500) { render(s); return; }
+  if (!force && battle && now-lastSentAt<150 && j===lastJson) { render(s); return; }
+  lastJson=j; lastSentAt=now;
+  if (!isSolo){
+    var payload={ kind:"state", seq:++bseq, snap:s };
+    if (allChannelsOpen()) Peers.broadcast(payload); else Bus.broadcast(payload);
+  }
+  render(s);
+}
+function onNetMsg(d, fromCid){
+  if (role==="host"){
+    if (d.kind==="hello"){
+      var pid=null;
+      if (d.pid && HG.players[d.pid] && !HG.players[d.pid].left && !HG.players[d.pid].ai) pid=d.pid;
+      if (!pid){
+        if (HG.phase!=="lobby"){ Bus.sendTo(fromCid, {kind:"denied", why:"Game already started"}); return; }
+        pid=HG.addPlayer(fromCid, d.name, false);
+        if (!pid){ Bus.sendTo(fromCid, {kind:"denied", why:"Room is full"}); return; }
+      }
+      HG.players[pid].cid=fromCid; HG.players[pid].away=false;
+      Bus.sendTo(fromCid, {kind:"welcome", pid:pid});
+      pushState(true);
+    } else if (d.kind==="intent"){
+      for (var pid2 in HG.players) if (HG.players[pid2].cid===fromCid && !HG.players[pid2].ai){ HG.intent(pid2, d.m); break; }
+      pushState(false);
+    }
+  } else if (role==="joiner"){
+    if (d.kind==="welcome"){
+      myPid=d.pid;
+      try{ sessionStorage.setItem("df-pid-"+code, myPid); }catch(e){}
+      show("scrLobby");
+    } else if (d.kind==="denied"){
+      toast(d.why||"Could not join"); teardown();
+    } else if (d.kind==="state"){
+      if (d.seq && d.seq<=(window._lastSeq||0)) return;
+      window._lastSeq=d.seq||0;
+      render(d.snap);
+    }
+  }
+}
+function sendIntent(m){
+  if (role==="host") { HG.intent(myPid, m); pushState(false); }
+  else if (role==="joiner") Bus.sendTo("host", { kind:"intent", m:m });
+}
+function hostAction(fn){ if (role!=="host") return; fn(); pushState(true); }
+
+/* ---------- joiner ---------- */
+function startJoin(){
+  var c=($("codeIn").value||"").trim().toUpperCase();
+  if (c.length!==4){ toast("Enter the 4-letter code"); return; }
+  code=c; role="joiner"; isSolo=false;
+  Bus.init(code, "joiner", onNetMsg);
+  var saved=null; try{ saved=sessionStorage.getItem("df-pid-"+code); }catch(e){}
+  Bus.sendTo("host", { kind:"hello", name:myName(), pid:saved });
+  toast("Joining "+code+"…");
+}
+function teardown(){
+  clearInterval(hostTimer); hostTimer=null;
+  try{ if (Bus.unsub) Bus.unsub(); }catch(e){}
+  try{ if (Bus.bc) Bus.bc.close(); }catch(e){}
+  role=null; myPid=null; snap=null; viewPid=null;
+  show("scrHome");
+}
+
+/* ---------- rendering ---------- */
+function render(s){
+  prevSnap=snap; prevAt=curAt; snap=s; curAt=Date.now();
+  if (s.shots && s.shots.length) s.shots.forEach(function(sh){ sh.ttl=170; fx.push(sh); });
+  if (!viewPid || !playerByPid(viewPid) || playerByPid(viewPid).left) viewPid=myPid;
+  if (s.phase==="lobby") renderLobby(s); else renderGame(s);
+}
+function renderLobby(s){
+  show("scrLobby");
+  var isHost = role==="host";
+  $("lobbyHostBtns").style.display=isHost?"block":"none";
+  $("lobbyWait").style.display=isHost?"none":"block";
+  $("btnAddAi").disabled = s.players.filter(function(p){return !p.left;}).length>=5;
+  $("btnStart").disabled = s.players.filter(function(p){return !p.left;}).length<2;
+  $("lobbyPlayers").innerHTML = s.players.filter(function(p){return !p.left;}).map(function(p){
+    return '<div class="prow"><span class="dot" style="background:'+effHex(p)+'"></span>'+
+      '<span class="pname">'+esc(p.name)+(p.pid===myPid?' (you)':'')+'</span>'+
+      (p.host?'<span class="tag">HOST</span>':'')+(p.ai?'<span class="tag ally">AI</span>':'')+
+      (p.wins?'<span class="wins">🏆×'+p.wins+'</span>':'')+
+      (p.pid===myPid?'<button class="iconbtn" id="btnColor">Color</button>':'')+'</div>';
+  }).join("");
+  var bc=$("btnColor");
+  if (bc) bc.onclick=function(){
+    var me=playerByPid(myPid); if (!me) return;
+    for (var i=1;i<=5;i++){ var c=(me.color+i)%5;
+      var taken=s.players.some(function(p){ return !p.left && p.pid!==myPid && p.color===c; });
+      if (!taken){ sendIntent({t:"color", color:c}); break; } }
+  };
+}
+function renderGame(s){
+  show("scrGame");
+  var me=playerByPid(myPid);
+  $("roundPill").textContent="R"+s.round;
+  $("phasePill").textContent = s.phase==="build" ? "BUILD "+s.timeLeft+"s" :
+    s.phase==="battle" ? "⚔️ BATTLE" : s.phase==="results" ? "ROUND OVER" : "🏆 GAME OVER";
+  $("fundsPill").textContent = me ? ("💰 "+me.funds) : "💰 –";
+  /* tabs */
+  $("tabs").innerHTML = s.players.filter(function(p){return !p.left;}).map(function(p){
+    var base=s.bases[p.pid], fl=base?base.flags.length:0;
+    return '<button class="tab'+(p.pid===myPid?" me":"")+'" data-pid="'+p.pid+'" style="border-color:'+
+      (viewPid===p.pid?effHex(p):"transparent")+'"><span style="color:'+effHex(p)+'">●</span> '+
+      esc(p.name)+(fl?' <span class="fl">⚑'+fl+'</span>':'')+'</button>';
+  }).join("");
+  Array.prototype.forEach.call($("tabs").children, function(el){
+    el.onclick=function(){ viewPid=el.getAttribute("data-pid"); render(snap); };
+  });
+  var inBuild = s.phase==="build", inBattle = s.phase==="battle";
+  $("buildPanel").style.display = inBuild ? "block" : "none";
+  $("battlePanel").style.display = inBattle ? "block" : "none";
+  $("resultsCard").style.display = s.phase==="results" ? "block" : "none";
+  $("overCard").style.display = s.phase==="over" ? "block" : "none";
+  if (inBuild) renderBuild(s, me);
+  if (inBattle){
+    var myBase=s.bases[myPid];
+    $("statusLine").textContent = myBase ? ("Your core: "+myBase.coreHp+" HP · Flags on you: "+myBase.flags.length+" · Tap a name to watch their base") : "";
+  }
+  if (s.phase==="results"){
+    $("resultsList").innerHTML = (s.events.length ? s.events.map(function(ev){ return "<li>"+evText(ev, s)+"</li>"; }).join("") : "<li>No cores were breached this round.</li>");
+    $("btnNextRound").style.display = role==="host" ? "block" : "none";
+    $("resultsWait").style.display = role==="host" ? "none" : "block";
+  }
+  if (s.phase==="over"){
+    var w=s.winner?playerByPid(s.winner):null;
+    $("overTitle").textContent = w ? ("🏆 "+w.name+" wins!") : "Game over";
+    $("overBoard").innerHTML = s.players.filter(function(p){return !p.left;}).map(function(p){
+      return '<div class="prow"><span class="dot" style="background:'+effHex(p)+'"></span><span class="pname">'+esc(p.name)+'</span><span class="wins">🏆×'+p.wins+'</span></div>';
+    }).join("");
+    $("btnRematch").style.display = role==="host" ? "block" : "none";
+    $("overWait").style.display = role==="host" ? "none" : "block";
+  }
+}
+function evText(ev, s){
+  var at=playerByPid(ev.at), by=ev.by?playerByPid(ev.by):null;
+  if (ev.t==="flag") return "⚑ "+(by?esc(by.name):"?")+" planted a flag on "+(at?esc(at.name):"?")+"'s base";
+  if (ev.t==="capture") return "🏴 "+(at?esc(at.name):"?")+" was CAPTURED by "+(by?esc(by.name):"?")+" and fights for their side now";
+  if (ev.t==="reset") return "💥 "+(at?esc(at.name):"?")+"'s flags were split with no winner — base wiped, back to 100 funds";
+  return "";
+}
+function renderBuild(s, me){
+  /* tower shop */
+  $("towerShop").innerHTML = Object.keys(TOWER_DEFS).map(function(k){
+    var d=TOWER_DEFS[k];
+    return '<button class="shop'+(selTower===k?" sel":"")+'" data-tw="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
+      '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>ROF '+d.rof+' · RNG '+d.range+'</span>'+
+      '<span class="cost">💰 '+d.cost+'</span></button>';
+  }).join("");
+  Array.prototype.forEach.call($("towerShop").children, function(el){
+    el.onclick=function(){ selTower=el.getAttribute("data-tw"); render(snap); };
+  });
+  $("unitShop").innerHTML = Object.keys(UNIT_DEFS).map(function(k){
+    var d=UNIT_DEFS[k];
+    return '<button class="shop" data-un="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
+      '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>'+(k==="bomber"?"explodes AOE":("ROF "+d.rof))+'</span>'+
+      '<span class="cost">💰 '+d.cost+'</span></button>';
+  }).join("");
+  Array.prototype.forEach.call($("unitShop").children, function(el){
+    el.onclick=function(){ sendIntent({t:"buyUnit", type:el.getAttribute("data-un")}); };
+  });
+  var pool=(s.pools[myPid]||[]), counts={};
+  pool.forEach(function(u){ counts[u.type]=(counts[u.type]||0)+1; });
+  $("armyLine").textContent = "Your army: " + (pool.length ?
+    Object.keys(counts).map(function(k){ return counts[k]+"× "+UNIT_DEFS[k].name; }).join(", ") : "none yet") +
+    (viewPid!==myPid ? " · (viewing "+(playerByPid(viewPid)||{}).name+")" : "");
+  /* target chips */
+  var myRoot = me ? me.root : null;
+  $("targetChips").innerHTML = s.players.filter(function(p){ return !p.left && p.pid!==myPid && p.root!==myRoot; }).map(function(p){
+    return '<button class="chip'+(s.targets[myPid]===p.pid?" sel":"")+'" data-tg="'+p.pid+'"><span style="color:'+effHex(p)+'">●</span> '+esc(p.name)+'</button>';
+  }).join("") || '<span class="dim">No enemies left to target</span>';
+  Array.prototype.forEach.call($("targetChips").children, function(el){
+    if (!el.getAttribute) return;
+    el.onclick=function(){ var tg=el.getAttribute("data-tg");
+      sendIntent({t:"target", target: (snap.targets[myPid]===tg ? null : tg)}); };
+  });
+  var ready = !!s.ready[myPid];
+  $("btnReady").textContent = ready ? "READY ✓ (waiting…)" : "READY ✓";
+  $("btnReady").disabled = ready;
+}
+
+/* ---------- canvas ---------- */
+var cv, ctx;
+function drawBoard(){
+  if (!snap || snap.phase==="lobby" || !$("scrGame").classList.contains("on")) return;
+  var s=snap, base=s.bases[viewPid]; if (!base) return;
+  var W=cv.width, H=cv.height, sx=W/100, sy=H/70;
+  ctx.clearRect(0,0,W,H);
+  /* path */
+  ctx.lineCap="round"; ctx.lineJoin="round";
+  ctx.strokeStyle="#2c2c38"; ctx.lineWidth=5.4*sy;
+  ctx.beginPath(); PATH_PTS.forEach(function(p,i){ if(i===0) ctx.moveTo(p[0]*sx,p[1]*sy); else ctx.lineTo(p[0]*sx,p[1]*sy); }); ctx.stroke();
+  ctx.strokeStyle="#3d3d4e"; ctx.lineWidth=3.4*sy; ctx.stroke();
+  /* plots + towers */
+  var towerAt={}; base.towers.forEach(function(t){ towerAt[t.plot]=t; });
+  PLOTS.forEach(function(pp, i){
+    var x=pp[0]*sx, y=pp[1]*sy, t=towerAt[i];
+    if (!t){ ctx.strokeStyle="rgba(255,255,255,.14)"; ctx.lineWidth=2;
+      ctx.strokeRect(x-2.1*sx, y-2.1*sy, 4.2*sx, 4.2*sy); return; }
+    var owner=playerByPid(viewPid), col=owner?effHex(owner):"#888";
+    ctx.fillStyle=col; ctx.globalAlpha=.9;
+    ctx.fillRect(x-2.3*sx, y-2.3*sy, 4.6*sx, 4.6*sy); ctx.globalAlpha=1;
+    ctx.fillStyle="#14141a";
+    if (t.type==="gun"){ ctx.fillRect(x-0.7*sx, y-1.9*sy, 1.4*sx, 3.8*sy); }
+    else if (t.type==="railgun"){ ctx.fillRect(x-0.45*sx, y-2.6*sy, 0.9*sx, 5.2*sy); ctx.fillRect(x-1.5*sx, y-0.6*sy, 3*sx, 1.2*sy); }
+    else { for (var a=-1;a<=1;a++) for (var b2=-1;b2<=1;b2++){ ctx.beginPath(); ctx.arc(x+a*1.1*sx, y+b2*1.1*sy, 0.5*sx, 0, 7); ctx.fill(); } }
+    hpBar(x, y-3.4*sy, 5*sx, t.hp/t.max);
+  });
+  /* core */
+  var cx=CORE_POS.x*sx, cy=CORE_POS.y*sy, cowner=playerByPid(viewPid);
+  ctx.fillStyle=cowner?effHex(cowner):"#888";
+  ctx.beginPath(); ctx.arc(cx, cy, 3.6*sx, 0, 7); ctx.fill();
+  ctx.fillStyle="#14141a"; ctx.font="800 "+(2.6*sy)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText("♥", cx, cy+0.1*sy);
+  ctx.fillStyle="#fff"; ctx.font="700 "+(2.2*sy)+"px sans-serif";
+  ctx.fillText(String(base.coreHp), cx, cy+5.6*sy);
+  base.flags.forEach(function(f, i){
+    var fp=playerByPid(f); ctx.fillStyle=fp?effHex(fp):"#f55";
+    var fx2=cx+(i-(base.flags.length-1)/2)*3.4*sx, fy2=cy-6.4*sy;
+    ctx.beginPath(); ctx.moveTo(fx2, fy2); ctx.lineTo(fx2, fy2-3.4*sy); ctx.lineTo(fx2+2.6*sx, fy2-2.4*sy);
+    ctx.lineTo(fx2, fy2-1.4*sy); ctx.fill();
+  });
+  /* battle units (interpolated) */
+  if (s.battle && s.battle[viewPid]){
+    var units=interpUnits(s.battle[viewPid]);
+    units.forEach(function(u){
+      var p=playerByPid(u.o), col=p?effHex(p):"#ccc", x=u.x*sx, y=u.y*sy;
+      ctx.fillStyle=col;
+      if (u.t==="tank"){ ctx.fillRect(x-2*sx, y-2*sy, 4*sx, 4*sy); }
+      else if (u.t==="bomber"){ ctx.beginPath(); ctx.moveTo(x, y-2.2*sy); ctx.lineTo(x+2*sx, y+1.6*sy); ctx.lineTo(x-2*sx, y+1.6*sy); ctx.closePath(); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(x, y, 1.5*sx, 0, 7); ctx.fill(); }
+      hpBar(x, y-3.1*sy, 4*sx, u.hp/(UNIT_DEFS[u.t].hp));
+    });
+  }
+  /* shots fx */
+  fx=fx.filter(function(sh){ return sh.ttl>0; });
+  fx.forEach(function(sh){
+    if (sh.b!==viewPid) { sh.ttl-=16; return; }
+    sh.ttl-=16; var a=Math.max(0, sh.ttl/170);
+    if (sh.k==="boom"){ ctx.strokeStyle="rgba(255,170,40,"+a+")"; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.arc(sh.x*sx, sh.y*sy, (1-a)*7*sx+2*sx, 0, 7); ctx.stroke(); return; }
+    ctx.strokeStyle = sh.k==="u" ? "rgba(255,220,120,"+(a*0.8)+")" : "rgba(160,220,255,"+(a*0.8)+")";
+    ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(sh.x1*sx, sh.y1*sy); ctx.lineTo(sh.x2*sx, sh.y2*sy); ctx.stroke();
+  });
+}
+function hpBar(x, y, w, f){
+  f=clamp(f,0,1);
+  ctx.fillStyle="rgba(0,0,0,.55)"; ctx.fillRect(x-w/2, y, w, 4);
+  ctx.fillStyle= f>0.5 ? "#57d977" : f>0.25 ? "#f5c518" : "#e5484d";
+  ctx.fillRect(x-w/2, y, w*f, 4);
+}
+function interpUnits(cur){
+  if (!prevSnap || !prevSnap.battle || !prevSnap.battle[viewPid]) return cur;
+  var prev=prevSnap.battle[viewPid], span=Math.max(1, curAt-prevAt);
+  var f=clamp((Date.now()-curAt)/span, 0, 1);
+  if (f<=0 || prev.length!==cur.length) return cur;
+  return cur.map(function(u, i){
+    var p=prev[i]; if (!p || p.o!==u.o || p.t!==u.t) return u;
+    return { o:u.o, t:u.t, hp:u.hp, x:p.x+(u.x-p.x)*f, y:p.y+(u.y-p.y)*f };
+  });
+}
+function boardTap(ev){
+  if (!snap || snap.phase!=="build" || viewPid!==myPid) return;
+  var r=cv.getBoundingClientRect();
+  var lx=(ev.clientX-r.left)/r.width*100, ly=(ev.clientY-r.top)/r.height*70;
+  var best=-1, bestD=1e9;
+  PLOTS.forEach(function(pp, i){ var d=(pp[0]-lx)*(pp[0]-lx)+(pp[1]-ly)*(pp[1]-ly); if (d<bestD){ bestD=d; best=i; } });
+  if (best<0 || bestD>26) return;
+  var base=snap.bases[myPid]; if (!base) return;
+  var existing=null; base.towers.forEach(function(t){ if (t.plot===best) existing=t; });
+  if (existing){ toast(TOWER_DEFS[existing.type].name+" — "+existing.hp+"/"+existing.max+" HP"); return; }
+  if (!selTower){ toast("Pick a tower card first"); return; }
+  sendIntent({t:"buyTower", type:selTower, plot:best});
+}
+
+/* ---------- admin ---------- */
+var pinBuf="", pinTaps=0, pinTimer=null;
+var ADMIN_ROWS=[
+  ["startFunds","Start funds",10,20,500],["incomeBase","Round income",5,0,300],
+  ["incomeGrowth","Income growth",1,0,50],["bountyPct","Bounty %",5,0,100],
+  ["flagsToCapture","Flags to capture",1,1,6],["buildSec","Build seconds",5,10,300]
+];
+function openPin(){ pinBuf=""; drawPin(); $("pinOvl").classList.add("on"); }
+function drawPin(){ var d=$("pinDots").children;
+  for (var i=0;i<4;i++) d[i].className = i<pinBuf.length ? "f" : ""; }
+function drawAdmin(){
+  $("adminRows").innerHTML = ADMIN_ROWS.map(function(r){
+    return '<div class="krow"><span class="kn">'+r[1]+'</span>'+
+      '<button data-k="'+r[0]+'" data-d="-1">−</button><span class="kval" id="kv-'+r[0]+'">'+HG.settings[r[0]]+'</span>'+
+      '<button data-k="'+r[0]+'" data-d="1">+</button></div>';
+  }).join("");
+  Array.prototype.forEach.call($("adminRows").querySelectorAll("button"), function(b){
+    b.onclick=function(){ var k=b.getAttribute("data-k"), row=null;
+      ADMIN_ROWS.forEach(function(r){ if (r[0]===k) row=r; });
+      HG.settings[k]=clamp(HG.settings[k]+row[2]*(+b.getAttribute("data-d")), row[3], row[4]);
+      $("kv-"+k).textContent=HG.settings[k]; pushState(true); };
+  });
+}
+
+/* ---------- wiring ---------- */
+window.addEventListener("DOMContentLoaded", function(){
+  cv=$("board"); ctx=cv.getContext("2d");
+  (function loop(){ drawBoard(); requestAnimationFrame(loop); })();
+  cv.addEventListener("click", boardTap);
+  try{ var n=localStorage.getItem("df-name"); if (n) $("nameIn").value=n; }catch(e){}
+  $("nameIn").addEventListener("change", function(){ try{ localStorage.setItem("df-name", $("nameIn").value.trim()); }catch(e){} });
+  var c0=qs("c"); if (c0) $("codeIn").value=c0.toUpperCase();
+  $("btnHost").onclick=function(){ startHost(false); };
+  $("btnSolo").onclick=function(){ startHost(true); };
+  $("btnJoin").onclick=function(){ startJoin(); };
+  $("btnLeaveLobby").onclick=function(){
+    if (role==="host") hostAction(function(){ HG.intent(myPid, {t:"leave"}); });
+    else sendIntent({t:"leave"});
+    teardown();
+  };
+  $("btnLeaveGame").onclick=function(){
+    if (role==="host") hostAction(function(){ HG.intent(myPid, {t:"leave"}); });
+    else sendIntent({t:"leave"});
+    teardown();
+  };
+  $("btnAddAi").onclick=function(){ hostAction(function(){
+    var n=HG.order.filter(function(p){return !HG.players[p].left;}).length;
+    if (n<5) HG.addPlayer(null, AI_NAMES[(n-1)%AI_NAMES.length], true);
+  }); };
+  $("btnStart").onclick=function(){ hostAction(function(){ if (!HG.startGame()) toast("Need 2+ players"); }); };
+  $("btnReady").onclick=function(){ sendIntent({t:"ready"}); };
+  $("btnNextRound").onclick=function(){ hostAction(function(){ if (HG.phase==="results") HG.enterBuild(); }); };
+  $("btnRematch").onclick=function(){ hostAction(function(){ HG.phase="lobby"; HG.startGame(); }); };
+  $("helpLink").onclick=function(e){ e.preventDefault(); $("helpOvl").classList.add("on"); };
+  $("btnHelp2").onclick=function(){ $("helpOvl").classList.add("on"); };
+  $("btnHelpClose").onclick=function(){ $("helpOvl").classList.remove("on"); };
+  /* admin entry: 5 taps on funds */
+  $("fundsPill").addEventListener("click", function(){
+    pinTaps++; clearTimeout(pinTimer); pinTimer=setTimeout(function(){ pinTaps=0; }, 1600);
+    if (pinTaps>=5){ pinTaps=0; if (role==="host") openPin(); else toast("Host only"); }
+  });
+  var pad=$("pinPad");
+  ["1","2","3","4","5","6","7","8","9","","0","⌫"].forEach(function(k){
+    var b=document.createElement("button"); b.textContent=k;
+    b.onclick=function(){
+      if (k==="⌫") pinBuf=pinBuf.slice(0,-1);
+      else if (k && pinBuf.length<4) pinBuf+=k;
+      drawPin();
+      if (pinBuf.length===4){
+        if (pinBuf===ADMIN_PIN){ $("pinOvl").classList.remove("on"); drawAdmin(); $("adminOvl").classList.add("on"); }
+        else { toast("Wrong PIN"); pinBuf=""; drawPin(); }
+      }
+    };
+    pad.appendChild(b);
+  });
+  $("btnPinCancel").onclick=function(){ $("pinOvl").classList.remove("on"); };
+  $("btnAdminClose").onclick=function(){ $("adminOvl").classList.remove("on"); };
+});
+</script>
+</body>
+</html>

@@ -139,11 +139,15 @@ const rr = (a,b)=>a+rand()*(b-a);
 /* ================================================================
    RENDERER / SCENE / CAMERA
 ================================================================ */
+/* Mobile profile: iPhone Safari gets a lighter scene — fewer spawns in a
+   tighter radius, no shadow pass, no bloom pass, lower pixel ratio. */
+const IS_MOBILE = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || innerWidth < 820;
 const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE ? 1.5 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+if (IS_MOBILE) renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 document.getElementById('app').appendChild(renderer.domElement);
@@ -160,6 +164,7 @@ composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), BLOOM_DAY, 0.65, 0.55);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+if (IS_MOBILE) bloomPass.enabled = false;
 
 /* ================================================================
    LIGHTS + SKY
@@ -1026,7 +1031,7 @@ for (const t of MUSHROOM_TYPES){
 const mushroomInstances = [];   // { type, group, x, z, y, collected }
 {
   for (const t of MUSHROOM_TYPES){
-    const COUNT = t.count || 7;
+    const COUNT = Math.max(1, Math.round((t.count || 7) * (IS_MOBILE ? 0.55 : 1)));
     for (let i=0;i<COUNT;i++){
       let x, z, y;
       if (branches.length && ((t.hab === 'canopy' && i < COUNT - 1) || (t.hab !== 'canopy' && t.rule !== 'night' && i < 2))){
@@ -1039,13 +1044,13 @@ const mushroomInstances = [];   // { type, group, x, z, y, collected }
         const off = rr(-0.22, 0.22);
         x += px/pl * off; z += pz/pl * off;
       } else {
-        const a = rand()*Math.PI*2, dist = rr(6, 58);
+        const a = rand()*Math.PI*2, dist = rr(6, IS_MOBILE ? 32 : 58);
         x = Math.cos(a)*dist; z = Math.sin(a)*dist;
         y = groundH(x, z);
       }
       const g = new THREE.Group();
-      const stem = new THREE.Mesh(stemGeoShared, t._stemMat); stem.castShadow = true; g.add(stem);
-      const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; cap.castShadow = true; g.add(cap);
+      const stem = new THREE.Mesh(stemGeoShared, t._stemMat); stem.castShadow = !IS_MOBILE; g.add(stem);
+      const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; cap.castShadow = !IS_MOBILE; g.add(cap);
       if (t._spotGeo){ const sp = new THREE.Mesh(t._spotGeo, t._spotMat); sp.position.y = 0.40; g.add(sp); }
       const s = t.scale * rr(0.8, 1.35);
       g.scale.setScalar(s);

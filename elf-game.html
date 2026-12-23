@@ -155,6 +155,9 @@ const TURN_RATE       = 12;     // elf facing lerp speed
 const JUMP_VEL        = 6.8;
 const GRAVITY         = -19;
 const VAULT_TRIGGER_DIST = 2.0; // how close (to obstacle center line) a sprint+Space triggers a vault
+const CHUTE_TRIGGER_VEL = -8;   // fall speed at which the maple-leaf parachute auto-deploys
+const CHUTE_SINK        = -2.1; // sink rate the leaf holds once open
+const CHUTE_DRIFT       = 2.6;  // horizontal steering speed while parachuting
 const VAULT_MAX_HEIGHT   = 0.85;// obstacles taller than this (above local ground) can't be vaulted
 const VAULT_CLEARANCE    = 0.38;// extra hop height above the obstacle top
 const PICKUP_DIST     = 1.45;
@@ -758,7 +761,7 @@ const leatherNrm = noiseNormalTex(256, 130, 0.8);
 /* ---- The detailed elf. Rig contract preserved: legL/legR hip pivots at y 0.42,
         armL/armR shoulder pivots at y 0.78, elfBody carries bob/pitch, staff on armR. ---- */
 const HEAD_Y = 0.88, ARM_Y = 0.78;
-let legL, legR, armL, armR, staffOrbMat;
+let legL, legR, armL, armR, staffOrbMat, chuteLeaf;
 let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
 {
   const skinMat     = new THREE.MeshStandardMaterial({ color:0xf2c9a0, roughness:0.55 });
@@ -924,6 +927,22 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
   glass.position.y = 0.72; staff.add(glass);
   mk(new THREE.SphereGeometry(0.032, 14, 11), woodMat, 0, -0.28, 0, staff);                         // butt knob
   armR.add(staff);
+
+  /* ---- maple-leaf parachute: rides hidden above the hat until a high fall pops it open ---- */
+  chuteLeaf = new THREE.Group(); chuteLeaf.position.set(0, 1.50, 0); chuteLeaf.visible = false; elfBody.add(chuteLeaf);
+  const leafPts = [ [0,0],[0.05,0.14],[0.13,0.10],[0.20,0.26],[0.36,0.20],[0.42,0.38],[0.30,0.40],
+                    [0.48,0.52],[0.60,0.46],[0.50,0.64],[0.33,0.56],[0.36,0.80],[0.19,0.66],[0.11,0.95],[0,1.04] ];
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  for (const p of leafPts.slice(1)) leafShape.lineTo(p[0], p[1]);
+  for (let i = leafPts.length - 2; i >= 1; i--) leafShape.lineTo(-leafPts[i][0], leafPts[i][1]);
+  leafShape.lineTo(0, 0);
+  const leafMesh = new THREE.Mesh(new THREE.ShapeGeometry(leafShape, 4),
+    new THREE.MeshStandardMaterial({ color:0xc23b26, roughness:0.7, side:THREE.DoubleSide }));
+  leafMesh.scale.setScalar(1.15); leafMesh.rotation.x = -1.02; leafMesh.position.set(0, 0.04, 0.10);
+  chuteLeaf.add(leafMesh);
+  const leafStem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.36, 6), woodMat);
+  leafStem.position.y = -0.15; chuteLeaf.add(leafStem);
   elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
   glass.castShadow = false;
 }
@@ -1248,6 +1267,7 @@ const elfPos = elf.position;
 elfPos.set(0, groundH(0, 10), 10);
 let elfAngle = Math.PI;              // facing -Z (into the forest)
 let velY = 0, grounded = true, speedCur = 0, runPhase = 0;
+let chute = false, chuteT = 0;   // maple-leaf parachute state
 let vault = null;                    // active vault state or null
 let slide = null;                    // active slide state or null
 let climb = null;                    // active climb state or null
@@ -1469,8 +1489,9 @@ function updateMovement(dt){
     if (slide.t >= SLIDE_DUR || slide.speed < 1.3) slide = null;    // this frame still moves as a slide
   } else {
     const sprinting = sprintArmed && !!keys['KeyW'] && fwdIn > 0;
-    const targetSpeed = moving ? (sprinting ? SPRINT_SPEED : WALK_SPEED) : 0;
-    speedCur = THREE.MathUtils.lerp(speedCur, targetSpeed, 1 - Math.exp(-dt * 8));
+    let targetSpeed = moving ? (sprinting ? SPRINT_SPEED : WALK_SPEED) : 0;
+    if (chute) targetSpeed = moving ? CHUTE_DRIFT : 0;                       // parachute: simple drift steering
+    speedCur = THREE.MathUtils.lerp(speedCur, targetSpeed, 1 - Math.exp(-dt * (chute ? 3 : 8)));
     if (moving && speedCur > 0.05){
       dx = mx * speedCur * dt;
       dz = mz * speedCur * dt;
@@ -1508,6 +1529,7 @@ function updateMovement(dt){
   }
 
   /* vertical: smooth step-up, terrain following, gravity, landing */
+  if (grounded || climb || vault) chute = false;                             // leaf away whenever he is not falling
   const floor = floorAt(elfPos.x, elfPos.z, elfPos.y);
   if (grounded){
     const dy = floor - elfPos.y;
@@ -1522,7 +1544,9 @@ function updateMovement(dt){
     }
   }
   if (!grounded){
+    if (!chute && velY <= CHUTE_TRIGGER_VEL && (elfPos.y - floor) > 1.2) chute = true;   // high fall: leaf pops open
     velY += GRAVITY * dt;
+    if (chute && velY < CHUTE_SINK) velY = CHUTE_SINK;                                  // leaf caps the sink rate
     elfPos.y += velY * dt;
     const fl2 = floorAt(elfPos.x, elfPos.z, elfPos.y);
     if (velY <= 0 && elfPos.y <= fl2){
@@ -1587,11 +1611,19 @@ function animateElf(dt){
     armL.rotation.x = lerpAngle(armL.rotation.x, 0.55, k);                // arms trailing
     armR.rotation.x = lerpAngle(armR.rotation.x, 0.40, k);
   } else if (!grounded){
-    elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.08, k);
-    legL.rotation.x = lerpAngle(legL.rotation.x,  0.55, k);
-    legR.rotation.x = lerpAngle(legR.rotation.x, -0.35, k);
-    armL.rotation.x = lerpAngle(armL.rotation.x, -0.7, k);
-    armR.rotation.x = lerpAngle(armR.rotation.x, -0.4, k);
+    if (chute){
+      elfBody.rotation.x = lerpAngle(elfBody.rotation.x, 0.06, k);
+      legL.rotation.x = lerpAngle(legL.rotation.x,  0.38, k);               // legs dangle
+      legR.rotation.x = lerpAngle(legR.rotation.x,  0.22, k);
+      armL.rotation.x = lerpAngle(armL.rotation.x, -2.95, k);               // arms up, holding the leaf stem
+      armR.rotation.x = lerpAngle(armR.rotation.x, -2.95, k);
+    } else {
+      elfBody.rotation.x = lerpAngle(elfBody.rotation.x, -0.08, k);
+      legL.rotation.x = lerpAngle(legL.rotation.x,  0.55, k);
+      legR.rotation.x = lerpAngle(legR.rotation.x, -0.35, k);
+      armL.rotation.x = lerpAngle(armL.rotation.x, -0.7, k);
+      armR.rotation.x = lerpAngle(armR.rotation.x, -0.4, k);
+    }
     legL.rotation.z = lerpAngle(legL.rotation.z, 0, k);               // shed any side-vault roll
     legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
     elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
@@ -1606,6 +1638,17 @@ function animateElf(dt){
     legR.rotation.z = lerpAngle(legR.rotation.z, 0, k);
     elfBody.rotation.z = lerpAngle(elfBody.rotation.z, 0, k);
     elfBody.position.y = Math.abs(Math.cos(runPhase)) * 0.055 * speedF;
+  }
+  /* ---- parachute leaf: pops open with a little overshoot, sways while it holds ---- */
+  if (chuteLeaf){
+    chuteT = chute ? Math.min(1, chuteT + dt / 0.22) : Math.max(0, chuteT - dt / 0.12);
+    chuteLeaf.visible = chuteT > 0.01;
+    if (chuteLeaf.visible){
+      const pop = 1 + Math.sin(chuteT * Math.PI) * 0.07;
+      chuteLeaf.scale.setScalar(Math.max(0.01, chuteT * pop));
+      chuteLeaf.rotation.z = Math.sin(elfAnimTime * 1.8) * 0.09;
+      chuteLeaf.rotation.x = Math.sin(elfAnimTime * 1.3 + 1) * 0.05;
+    }
   }
   /* ---- life: breathing, blinking, the odd ear twitch (independent of the pose states) ---- */
   elfAnimTime += dt;

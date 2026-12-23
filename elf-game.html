@@ -53,6 +53,28 @@
   #helpCard table { border-collapse:collapse; width:100%; }
   #helpCard td { padding:5px 0; font-size:15px; vertical-align:top; }
   #helpCard td.k { font-weight:700; white-space:nowrap; padding-right:16px; color:#ffe9a8; }
+
+  /* ---- Touch controls (shown on mobile only, via JS) ---- */
+  #touchUI { display:none; position:fixed; inset:0; z-index:20; pointer-events:none; }
+  #dpad { position:absolute; left:calc(14px + env(safe-area-inset-left)); bottom:calc(16px + env(safe-area-inset-bottom));
+    display:grid; grid-template-columns:repeat(3, 54px); grid-template-rows:repeat(3, 54px); gap:4px; }
+  .dbtn { pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none;
+    border-radius:14px; border:1px solid rgba(255,255,255,.35); background:rgba(20,30,18,.45);
+    color:#fff; font-size:19px; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+  .dbtn.on { background:rgba(120,180,90,.6); }
+  #btnUp { grid-area:1 / 2; } #btnLeft { grid-area:2 / 1; } #btnRight { grid-area:2 / 3; } #btnDown { grid-area:3 / 2; }
+  #actionBtns { position:absolute; right:calc(14px + env(safe-area-inset-right)); bottom:calc(16px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .abtn { pointer-events:auto; touch-action:none; user-select:none; -webkit-user-select:none;
+    width:58px; height:58px; border-radius:50%; border:1px solid rgba(255,255,255,.35);
+    background:rgba(20,30,18,.45); color:#fff; font-size:11px; font-weight:600; letter-spacing:1px;
+    text-shadow:0 1px 4px rgba(0,0,0,.6); }
+  .abtn.big { width:78px; height:78px; font-size:14px; background:rgba(166,94,40,.55); }
+  .abtn.on { filter:brightness(1.5); }
+  #rotateOverlay { display:none; position:fixed; inset:0; z-index:50; background:#16240f; color:#fff;
+    align-items:center; justify-content:center; text-align:center; padding:24px; }
+  .rotCard { font-size:23px; font-weight:600; letter-spacing:.3px; }
+  .rotCard span { display:block; font-size:14px; font-weight:500; opacity:.75; margin-top:8px; }
 </style>
 </head>
 <body>
@@ -87,6 +109,22 @@
     </table>
   </div>
 </div>
+
+
+<div id="touchUI">
+  <div id="dpad">
+    <button class="dbtn" id="btnUp" aria-label="Forward">&#9650;</button>
+    <button class="dbtn" id="btnLeft" aria-label="Left">&#9664;</button>
+    <button class="dbtn" id="btnRight" aria-label="Right">&#9654;</button>
+    <button class="dbtn" id="btnDown" aria-label="Back">&#9660;</button>
+  </div>
+  <div id="actionBtns">
+    <button class="abtn" id="btnJump">JUMP</button>
+    <button class="abtn" id="btnSlide">SLIDE</button>
+    <button class="abtn big" id="btnGrab">GRAB</button>
+  </div>
+</div>
+<div id="rotateOverlay"><div class="rotCard">Rotate your phone<span>Mushroom Elf plays in landscape</span></div></div>
 
 <script type="importmap">
 {
@@ -1115,38 +1153,87 @@ function tryPickup(){
 const keys = {};
 let lastWDownAt = -Infinity, sprintArmed = false;
 
+function wDown(){
+  keys['KeyW'] = true;
+  const now = performance.now();
+  if (now - lastWDownAt <= DOUBLE_TAP_MS) sprintArmed = true;   // second tap inside the window
+  lastWDownAt = now;
+}
+function wUp(){ keys['KeyW'] = false; sprintArmed = false; }   // sprint only lives while W stays held after the double-tap
+
 addEventListener('keydown', e => {
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;                       // held-key repeats must not re-trigger taps/jumps
-  keys[e.code] = true;
-  if (e.code === 'KeyW'){
-    const now = performance.now();
-    if (now - lastWDownAt <= DOUBLE_TAP_MS) sprintArmed = true;   // second tap inside the window
-    lastWDownAt = now;
-  }
+  if (e.code === 'KeyW') wDown(); else keys[e.code] = true;
   if (e.code === 'Space') onJumpPressed();
   if (e.code === 'KeyQ') tryStartSlide();
   if (e.code === 'KeyE') tryPickup();
 });
 addEventListener('keyup', e => {
-  keys[e.code] = false;
-  if (e.code === 'KeyW') sprintArmed = false;   // sprint only lives while W stays held after the double-tap
+  if (e.code === 'KeyW') wUp(); else keys[e.code] = false;
 });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; sprintArmed = false; });
+
+/* ================================================================
+   TOUCH CONTROLS — D-pad left, action buttons right (mobile only).
+   Landscape is required: a portrait phone gets the rotate overlay.
+   The pad drives the same key state as the keyboard, so sprint
+   (double-tap up), vault, slide and climbing all work as on desktop.
+   GRAB is the pickup button today; it becomes the fight button
+   when the lightning staff lands in Phase 4.
+================================================================ */
+const rotateOverlay = document.getElementById('rotateOverlay');
+let lockTried = false;
+function checkOrientation(){
+  const portrait = innerHeight > innerWidth;
+  rotateOverlay.style.display = (IS_MOBILE && portrait) ? 'flex' : 'none';
+  if (IS_MOBILE && !portrait && !lockTried && screen.orientation && screen.orientation.lock){
+    lockTried = true;
+    screen.orientation.lock('landscape').catch(() => {});   // Android Chrome honors this; iOS Safari ignores it and the overlay does the job
+  }
+}
+addEventListener('resize', checkOrientation);
+addEventListener('orientationchange', checkOrientation);
+
+if (IS_MOBILE){
+  document.getElementById('touchUI').style.display = 'block';
+  checkOrientation();
+  const hold = (id, down, up) => {
+    const el = document.getElementById(id);
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      el.classList.add('on'); down();
+    });
+    const end = () => { el.classList.remove('on'); if (up) up(); };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+  const keyHold = (id, code) => hold(id, () => { keys[code] = true; }, () => { keys[code] = false; });
+  hold('btnUp', wDown, wUp);
+  keyHold('btnDown', 'KeyS');
+  keyHold('btnLeft', 'KeyA');
+  keyHold('btnRight', 'KeyD');
+  hold('btnJump', () => onJumpPressed());
+  hold('btnSlide', () => tryStartSlide());
+  hold('btnGrab', () => tryPickup());
+}
 
 /* Camera orbit by mouse drag (no pointer lock) */
 let camYaw = 0.35, camPitch = 0.34, dragging = false, lastPX = 0, lastPY = 0;
 let slideDip = 0;
 const CAM_DIST = 6.2;
-renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; });
+let dragId = null;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; dragId = e.pointerId; lastPX = e.clientX; lastPY = e.clientY; });
 addEventListener('pointermove', e => {
-  if (!dragging) return;
+  if (!dragging || e.pointerId !== dragId) return;
   camYaw   -= (e.clientX - lastPX) * 0.0052;
   camPitch += (e.clientY - lastPY) * 0.0052;
   camPitch = THREE.MathUtils.clamp(camPitch, 0.06, 1.15);
   lastPX = e.clientX; lastPY = e.clientY;
 });
-addEventListener('pointerup', () => dragging = false);
+addEventListener('pointerup', e => { if (e.pointerId === dragId){ dragging = false; dragId = null; } });
+addEventListener('pointercancel', e => { if (e.pointerId === dragId){ dragging = false; dragId = null; } });
 
 /* Help overlay */
 const helpOverlay = document.getElementById('helpOverlay');

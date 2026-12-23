@@ -1374,12 +1374,15 @@ const mushroomInstances = [];   // { type, group, x, z, y, collected }
   const spots = burrowSpots.slice();
   const ugTypes = MUSHROOM_TYPES.filter(t => t.glow && t.rule === 'night');
   for (const t of ugTypes){
+    const capMatUG = t._capMat.clone(); capMatUG.emissiveIntensity = 1.35;   // dimmer clones: the dark amplifies glow
+    const spotMatUG = t._spotMat ? t._spotMat.clone() : null;
+    if (spotMatUG) spotMatUG.emissiveIntensity = 0.85;
     for (let i = 0; i < 2 && spots.length; i++){
       const sp = spots.splice(Math.floor(rand() * spots.length), 1)[0];
       const g = new THREE.Group();
       const stem = new THREE.Mesh(stemGeoShared, t._stemMat); g.add(stem);
-      const cap = new THREE.Mesh(t._capGeo, t._capMat); cap.position.y = 0.40; g.add(cap);
-      if (t._spotGeo){ const sm = new THREE.Mesh(t._spotGeo, t._spotMat); sm.position.y = 0.40; g.add(sm); }
+      const cap = new THREE.Mesh(t._capGeo, capMatUG); cap.position.y = 0.40; g.add(cap);
+      if (t._spotGeo){ const sm = new THREE.Mesh(t._spotGeo, spotMatUG); sm.position.y = 0.40; g.add(sm); }
       g.scale.setScalar(t.scale * rr(0.8, 1.3));
       g.position.set(sp.x, sp.y - 0.02, sp.z);
       g.rotation.y = rand() * Math.PI * 2;
@@ -2015,10 +2018,11 @@ function updateDayNight(cycleT){
     scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, 30, underF);
     scene.fog.color.lerp(UG_FOG, underF);
     scene.background.lerp(UG_BG, underF);
-    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, 1.15, underF);
+    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, 0.5, underF);
+    bloomPass.threshold = THREE.MathUtils.lerp(0.55, 0.8, underF);
   }
   if (staffLight){
-    const target = underground ? 7 : (1 - dayF) * 2.2;
+    const target = underground ? 2.4 : (1 - dayF) * 1.3;
     staffLight.intensity = THREE.MathUtils.lerp(staffLight.intensity, target, 0.12);
   }
 }

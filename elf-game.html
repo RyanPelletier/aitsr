@@ -752,81 +752,83 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
   };
 
   /* ---- legs: russet leggings + curled-toe boots (pivot at the hip, y 0.42) ---- */
-  const legGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.30, 7);
+  const legGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.30, 18);
   legL = new THREE.Group(); legL.position.set(-0.09, 0.42, 0); elfBody.add(legL);
   legR = new THREE.Group(); legR.position.set( 0.09, 0.42, 0); elfBody.add(legR);
   for (const leg of [legL, legR]){
     mk(legGeo, leggingMat, 0, -0.15, 0, leg);
     const boot = new THREE.Group(); boot.position.set(0, -0.27, 0); leg.add(boot);
-    mk(new THREE.CylinderGeometry(0.068, 0.078, 0.13, 7), leatherMat, 0, -0.03, 0, boot);
-    const foot = mk(new THREE.SphereGeometry(1, 10, 8), leatherMat, 0, -0.105, 0.035, boot);
+    mk(new THREE.CylinderGeometry(0.068, 0.078, 0.13, 18), leatherMat, 0, -0.03, 0, boot);
+    const foot = mk(new THREE.SphereGeometry(1, 20, 16), leatherMat, 0, -0.105, 0.035, boot);
     foot.scale.set(0.072, 0.05, 0.125);
-    const toe = mk(new THREE.ConeGeometry(0.034, 0.12, 7), leatherMat, 0, -0.10, 0.15, boot);
+    const toe = mk(new THREE.ConeGeometry(0.034, 0.12, 16), leatherMat, 0, -0.10, 0.15, boot);
     toe.rotation.x = 1.05;                                   // curled toe, tipped up
-    mk(new THREE.SphereGeometry(0.017, 6, 5), goldMat, 0, -0.068, 0.205, boot);   // toe bell
+    mk(new THREE.SphereGeometry(0.017, 12, 10), goldMat, 0, -0.068, 0.205, boot);   // toe bell
   }
 
   /* ---- torso: lathe-turned tunic, collar + hem trim, belt, buckle, pouch, cloak ---- */
   const tunicPts = [
-    [0.248, 0.375], [0.238, 0.44], [0.178, 0.56], [0.170, 0.62],
-    [0.188, 0.74], [0.178, 0.80], [0.105, 0.862], [0.058, 0.885],
+    [0.248, 0.375], [0.243, 0.408], [0.238, 0.44], [0.208, 0.50],
+    [0.178, 0.56], [0.174, 0.59], [0.170, 0.62], [0.179, 0.68],
+    [0.188, 0.74], [0.183, 0.77], [0.178, 0.80], [0.142, 0.831],
+    [0.105, 0.862], [0.082, 0.874], [0.058, 0.885],
   ].map(p => new THREE.Vector2(p[0], p[1]));
-  tunicMesh = mk(new THREE.LatheGeometry(tunicPts, 12), tunicMat, 0, 0, 0);
-  mk(new THREE.TorusGeometry(0.088, 0.026, 6, 12), trimMat, 0, 0.862, 0).rotation.x = Math.PI/2;   // collar
-  mk(new THREE.TorusGeometry(0.240, 0.020, 6, 14), trimMat, 0, 0.415, 0).rotation.x = Math.PI/2;   // hem trim
-  mk(new THREE.CylinderGeometry(0.215, 0.232, 0.075, 12), leatherMat, 0, 0.515, 0);                 // belt
+  tunicMesh = mk(new THREE.LatheGeometry(tunicPts, 30), tunicMat, 0, 0, 0);
+  mk(new THREE.TorusGeometry(0.088, 0.026, 10, 28), trimMat, 0, 0.862, 0).rotation.x = Math.PI/2;   // collar
+  mk(new THREE.TorusGeometry(0.240, 0.020, 10, 32), trimMat, 0, 0.415, 0).rotation.x = Math.PI/2;   // hem trim
+  mk(new THREE.CylinderGeometry(0.215, 0.232, 0.075, 28), leatherMat, 0, 0.515, 0);                 // belt
   mk(new THREE.BoxGeometry(0.075, 0.055, 0.022), goldMat, 0, 0.515, 0.222);                         // buckle
   mk(new THREE.BoxGeometry(0.045, 0.028, 0.026), leatherDark, 0, 0.515, 0.222);
-  const pouch = mk(new THREE.SphereGeometry(1, 9, 7), leatherMat, -0.185, 0.455, 0.055);
+  const pouch = mk(new THREE.SphereGeometry(1, 18, 14), leatherMat, -0.185, 0.455, 0.055);
   pouch.scale.set(0.075, 0.095, 0.06);
-  const flap = mk(new THREE.SphereGeometry(1, 9, 6), leatherDark, -0.185, 0.50, 0.055);
+  const flap = mk(new THREE.SphereGeometry(1, 18, 12), leatherDark, -0.185, 0.50, 0.055);
   flap.scale.set(0.078, 0.05, 0.063);
-  mk(new THREE.SphereGeometry(0.016, 6, 5), goldMat, -0.185, 0.472, 0.112);                        // pouch button
-  const cloak = mk(new THREE.ConeGeometry(0.30, 0.58, 9), cloakMat, 0, 0.585, -0.13);
+  mk(new THREE.SphereGeometry(0.016, 12, 10), goldMat, -0.185, 0.472, 0.112);                        // pouch button
+  const cloak = mk(new THREE.ConeGeometry(0.30, 0.58, 28), cloakMat, 0, 0.585, -0.13);
   cloak.rotation.x = 0.20;                                   // shoulders hug the neck, hem flares back
-  mk(new THREE.SphereGeometry(0.02, 6, 5), goldMat, 0, 0.845, 0.105);                               // cloak clasp
+  mk(new THREE.SphereGeometry(0.02, 12, 10), goldMat, 0, 0.845, 0.105);                               // cloak clasp
 
   /* ---- arms: flared sleeves, cuffs, hands (pivot at the shoulder, y 0.78) ---- */
-  const armGeo = new THREE.CylinderGeometry(0.048, 0.062, 0.30, 7);
+  const armGeo = new THREE.CylinderGeometry(0.048, 0.062, 0.30, 18);
   armL = new THREE.Group(); armL.position.set(-0.21, ARM_Y, 0); elfBody.add(armL);
   armR = new THREE.Group(); armR.position.set( 0.21, ARM_Y, 0); elfBody.add(armR);
   for (const arm of [armL, armR]){
     mk(armGeo, tunicDark, 0, -0.14, 0, arm);
-    mk(new THREE.TorusGeometry(0.058, 0.016, 6, 10), trimMat, 0, -0.27, 0, arm).rotation.x = Math.PI/2;
-    const hand = mk(new THREE.SphereGeometry(0.05, 8, 7), skinMat, 0, -0.315, 0, arm);
+    mk(new THREE.TorusGeometry(0.058, 0.016, 10, 22), trimMat, 0, -0.27, 0, arm).rotation.x = Math.PI/2;
+    const hand = mk(new THREE.SphereGeometry(0.05, 16, 13), skinMat, 0, -0.315, 0, arm);
     hand.scale.set(0.95, 1.15, 0.95);
-    mk(new THREE.SphereGeometry(0.02, 6, 5), skinMat, 0, -0.30, 0.042, arm);                       // thumb
+    mk(new THREE.SphereGeometry(0.02, 12, 10), skinMat, 0, -0.30, 0.042, arm);                       // thumb
   }
 
   /* ---- head (group pivots at the neck so breathing can bob it) ---- */
   headG = new THREE.Group(); headG.position.set(0, HEAD_Y, 0); elfBody.add(headG);
   const H = (geo, mat, x, y, z) => mk(geo, mat, x, y, z, headG);
-  H(new THREE.SphereGeometry(0.17, 18, 14), skinMat, 0, 0.12, 0);
+  H(new THREE.SphereGeometry(0.17, 32, 24), skinMat, 0, 0.12, 0);
   // hair: cap shell pushed back/up so a fringe shows, plus sideburn tufts + fringe bumps
-  const hairCap = H(new THREE.SphereGeometry(0.179, 16, 12, 0, Math.PI*2, 0, Math.PI*0.42), hairMat, 0, 0.15, -0.025);
+  const hairCap = H(new THREE.SphereGeometry(0.179, 30, 20, 0, Math.PI*2, 0, Math.PI*0.42), hairMat, 0, 0.15, -0.025);
   hairCap.scale.set(1, 0.9, 1);
   for (const sd of [-1, 1]){
-    const tuft = H(new THREE.SphereGeometry(0.085, 8, 6), hairMat, sd * 0.148, 0.085, 0.055);
+    const tuft = H(new THREE.SphereGeometry(0.085, 16, 12), hairMat, sd * 0.148, 0.085, 0.055);
     tuft.scale.set(0.38, 0.85, 0.62);
   }
   for (const fx of [-0.07, 0, 0.07]){
-    const bump = H(new THREE.SphereGeometry(0.05, 7, 6), hairMat, fx, 0.195, 0.155);
+    const bump = H(new THREE.SphereGeometry(0.05, 14, 10), hairMat, fx, 0.195, 0.155);
     bump.scale.set(0.62, 0.35, 0.4);
   }
   // eyes with highlights — grouped so a blink can squash them shut
   for (const sd of [-1, 1]){
     const eg = new THREE.Group(); eg.position.set(sd * 0.064, 0.150, 0.148); headG.add(eg);
-    mk(new THREE.SphereGeometry(0.0215, 8, 7), eyeMat, 0, 0, 0, eg);
-    mk(new THREE.SphereGeometry(0.0075, 6, 5), eyeShineMat, 0.007, 0.008, 0.016, eg);
+    mk(new THREE.SphereGeometry(0.0215, 16, 12), eyeMat, 0, 0, 0, eg);
+    mk(new THREE.SphereGeometry(0.0075, 12, 10), eyeShineMat, 0.007, 0.008, 0.016, eg);
     if (sd < 0) eyeLG = eg; else eyeRG = eg;
     const brow = H(new THREE.BoxGeometry(0.056, 0.013, 0.014), hairMat, sd * 0.066, 0.188, 0.143);
     brow.rotation.z = -sd * 0.14; brow.rotation.x = -0.25;
   }
-  H(new THREE.SphereGeometry(0.020, 7, 6), skinPink, 0, 0.115, 0.166).scale.set(0.9, 0.8, 0.9);   // nose
-  const smile = H(new THREE.TorusGeometry(0.042, 0.0062, 6, 14, Math.PI * 0.75), mouthMat, 0, 0.082, 0.152);
+  H(new THREE.SphereGeometry(0.020, 14, 11), skinPink, 0, 0.115, 0.166).scale.set(0.9, 0.8, 0.9);   // nose
+  const smile = H(new THREE.TorusGeometry(0.042, 0.0062, 8, 28, Math.PI * 0.75), mouthMat, 0, 0.082, 0.152);
   smile.rotation.z = Math.PI + (Math.PI - Math.PI * 0.75) / 2; smile.rotation.x = -0.22;
   for (const sd of [-1, 1]){
-    const cheek = H(new THREE.SphereGeometry(0.032, 8, 6), cheekMat, sd * 0.098, 0.088, 0.126);
+    const cheek = H(new THREE.SphereGeometry(0.032, 16, 12), cheekMat, sd * 0.098, 0.088, 0.126);
     cheek.scale.set(1, 0.7, 0.45);
   }
   // ears: groups at the base so a twitch can flick them
@@ -835,29 +837,29 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
   earL.rotation.z =  0.55; earR.rotation.z = -0.55;
   earL.userData.baseZ =  0.55; earR.userData.baseZ = -0.55;
   for (const ear of [earL, earR]){
-    const cone = mk(new THREE.ConeGeometry(0.052, 0.24, 7), skinMat, 0, 0.10, 0, ear);
+    const cone = mk(new THREE.ConeGeometry(0.052, 0.24, 18), skinMat, 0, 0.10, 0, ear);
     cone.scale.set(1, 1, 0.55);
-    const inner = mk(new THREE.ConeGeometry(0.030, 0.15, 6), skinPink, 0, 0.085, 0.022, ear);
+    const inner = mk(new THREE.ConeGeometry(0.030, 0.15, 16), skinPink, 0, 0.085, 0.022, ear);
     inner.scale.set(1, 1, 0.4);
   }
   // hat: brim disc, band, two-piece cone with a flopped tip, feather, acorn button
   const hatG = new THREE.Group(); hatG.position.set(0, 0.205, 0); headG.add(hatG);
   const HG = (geo, mat, x, y, z) => mk(geo, mat, x, y, z, hatG);
-  HG(new THREE.CylinderGeometry(0.205, 0.222, 0.030, 14), tunicDark, 0, 0, 0);
-  HG(new THREE.TorusGeometry(0.178, 0.020, 6, 14), trimMat, 0, 0.045, 0).rotation.x = Math.PI/2;
-  HG(new THREE.ConeGeometry(0.185, 0.30, 12), tunicDark, 0, 0.165, 0);
+  HG(new THREE.CylinderGeometry(0.205, 0.222, 0.030, 32), tunicDark, 0, 0, 0);
+  HG(new THREE.TorusGeometry(0.178, 0.020, 10, 32), trimMat, 0, 0.045, 0).rotation.x = Math.PI/2;
+  HG(new THREE.ConeGeometry(0.185, 0.30, 30), tunicDark, 0, 0.165, 0);
   const tipG = new THREE.Group(); tipG.position.set(0, 0.30, 0); tipG.rotation.z = -0.52; hatG.add(tipG);
-  mk(new THREE.ConeGeometry(0.105, 0.27, 10), tunicDark, 0, 0.10, 0, tipG);
-  mk(new THREE.SphereGeometry(0.030, 7, 6), trimMat, 0, 0.245, 0, tipG);
+  mk(new THREE.ConeGeometry(0.105, 0.27, 26), tunicDark, 0, 0.10, 0, tipG);
+  mk(new THREE.SphereGeometry(0.030, 14, 12), trimMat, 0, 0.245, 0, tipG);
   const feather = new THREE.Group();
   feather.position.set(0.165, 0.05, 0.03); feather.rotation.z = -0.55; feather.rotation.x = 0.15;
   hatG.add(feather);
-  const f1 = mk(new THREE.ConeGeometry(0.034, 0.24, 5), featherMat, 0, 0.11, 0, feather);
+  const f1 = mk(new THREE.ConeGeometry(0.034, 0.24, 12), featherMat, 0, 0.11, 0, feather);
   f1.scale.set(1, 1, 0.32);
-  const f2 = mk(new THREE.ConeGeometry(0.024, 0.16, 5), featherMat2, 0.012, 0.09, 0.008, feather);
+  const f2 = mk(new THREE.ConeGeometry(0.024, 0.16, 12), featherMat2, 0.012, 0.09, 0.008, feather);
   f2.scale.set(1, 1, 0.3);
-  HG(new THREE.SphereGeometry(0.027, 7, 6), leatherDark, 0, 0.012, 0.205);                        // acorn button
-  HG(new THREE.CylinderGeometry(0.030, 0.024, 0.018, 7), leatherMat, 0, 0.034, 0.205);
+  HG(new THREE.SphereGeometry(0.027, 14, 11), leatherDark, 0, 0.012, 0.205);                        // acorn button
+  HG(new THREE.CylinderGeometry(0.030, 0.024, 0.018, 16), leatherMat, 0, 0.034, 0.205);
 
   /* ---- staff in the right hand: twisted shaft, prongs, crystal inside a glass orb ---- */
   const staff = new THREE.Group();
@@ -867,10 +869,10 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
     const f = i / 20, a = f * Math.PI * 5.0;
     helixPts.push(new THREE.Vector3(Math.cos(a) * 0.016, -0.28 + f * 0.94, Math.sin(a) * 0.016));
   }
-  const shaft = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 40, 0.025, 6), woodMat);
+  const shaft = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 72, 0.025, 10), woodMat);
   shaft.castShadow = true; staff.add(shaft);
   for (const sd of [-1, 1]){
-    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.14, 5), woodMat);
+    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.14, 12), woodMat);
     prong.position.set(sd * 0.045, 0.65, 0); prong.rotation.z = sd * 0.3; prong.castShadow = true;
     staff.add(prong);
   }
@@ -878,11 +880,11 @@ let headG, tunicMesh, eyeLG, eyeRG, earL, earR;
     emissiveIntensity:1.4, roughness:0.3 });
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.046), staffOrbMat);
   crystal.position.y = 0.72; staff.add(crystal);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10),
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.078, 24, 18),
     new THREE.MeshStandardMaterial({ color:0xfff3bb, transparent:true, opacity:0.30, roughness:0.12,
       emissive:0xffd94a, emissiveIntensity:0.25, depthWrite:false }));
   glass.position.y = 0.72; staff.add(glass);
-  mk(new THREE.SphereGeometry(0.032, 7, 6), woodMat, 0, -0.28, 0, staff);                         // butt knob
+  mk(new THREE.SphereGeometry(0.032, 14, 11), woodMat, 0, -0.28, 0, staff);                         // butt knob
   armR.add(staff);
   elfBody.traverse(o => { if (o.isMesh) o.castShadow = true; });
   glass.castShadow = false;

@@ -786,7 +786,7 @@ var HG = {
     this.activePids().forEach(function(pid){
       var tp=this.targets[pid];
       if (!tp || !this.bases[tp] || !this.pools[pid].length) return;
-      var b=this.battles[tp] || (this.battles[tp]={ units:[], coreDmgBy:{}, dmgOrder:[], done:false });
+      var b=this.battles[tp] || (this.battles[tp]={ units:[], coreDmgBy:{}, dmgOrder:[], done:false, t:0 });
       var army=this.pools[pid]; this.pools[pid]=[];
       army.forEach(function(u, i){
         b.units.push({ owner:pid, type:u.type, hp:u.hp, max:u.max,
@@ -804,12 +804,21 @@ var HG = {
     var pos=pathPos(PATH_LEN*(0.3 + Math.random()*0.68));
     base.mineField.push({ x:Math.round(pos.x*10)/10, y:Math.round(pos.y*10)/10 });
   },
+  /* siege escalation: a battle that drags past 30s is usually already
+     decided — the attackers just can't finish. Their damage to the base
+     (towers + core) doubles every 20s after that, so a slow grind ends
+     instead of stalling: x2 at 30s, x4 at 50s, x8 at 70s... */
+  siegeMult:function(b){
+    if (!b || b.t<=30) return 1;
+    return Math.pow(2, Math.floor((b.t-30)/20)+1);
+  },
   /* all tower damage goes through here: force field drains first,
-     a kill pays the damager a bounty on the tower's invested value */
+     a kill pays the damager a bounty on the tower's invested value.
+     Every call is attacker-caused, so siege escalation applies. */
   dmgTower:function(basePid, plot, dmg, byPid){
     var base=this.bases[basePid]; if (!base) return;
     var tw=base.towers[plot]; if (!tw) return;
-    var left=dmg;
+    var left=dmg*(this._sm||1);
     if (tw.shield>0){ var s=Math.min(tw.shield, left); tw.shield-=s; left-=s; }
     tw.hp-=left;
     if (tw.hp<=0){ if (byPid) this.bounty(byPid, tw.invested); delete base.towers[plot]; }
@@ -837,6 +846,7 @@ var HG = {
   hitCore:function(b, basePid, byPid, dmg){
     var base=this.bases[basePid];
     if (base.coreHp<=0) return;
+    dmg*=this.siegeMult(b);
     base.coreHp=Math.max(0, base.coreHp-dmg);
     if (b.coreDmgBy[byPid]===undefined){ b.coreDmgBy[byPid]=0; b.dmgOrder.push(byPid); }
     b.coreDmgBy[byPid]+=dmg;
@@ -847,6 +857,7 @@ var HG = {
       var b=this.battles[basePid], base=this.bases[basePid];
       if (!base){ b.done=true; continue; }
       if (b.done) continue;
+      b.t+=dt; this._sm=this.siegeMult(b);
       var i, u, tw, plot;
       /* water towers douse burns on friendly towers in range */
       for (plot in base.towers){
@@ -1051,9 +1062,11 @@ var HG = {
         mines:this.bases[pid].mineField.map(function(mn){ return { x:Math.round(mn.x*10)/10, y:Math.round(mn.y*10)/10 }; }) };
       pools[pid]=this.pools[pid].map(function(u){ return { type:u.type, hp:Math.ceil(u.hp), max:u.max }; });
     }, this);
+    var siege={};
     if (this.phase==="battle"){
       battle={};
       for (var bp in this.battles){
+        siege[bp]=this.siegeMult(this.battles[bp]);
         battle[bp]=this.battles[bp].units.filter(function(u){ return !u.dead; }).map(function(u){
           return { o:u.owner, t:u.type, hp:Math.ceil(u.hp), x:Math.round(u.x*10)/10, y:Math.round(u.y*10)/10 };
         });
@@ -1062,7 +1075,7 @@ var HG = {
     var shots=this.shots; this.shots=[];
     return { phase:this.phase, round:this.round, timeLeft:this.phase==="build" ? Math.max(0, Math.ceil((this.settings.buildSec*1000-(this.time-this.phaseAt))/1000)) : 0,
       players:players, bases:bases, pools:pools, targets:Object.assign({}, this.targets),
-      ready:Object.assign({}, this.ready), battle:battle, shots:shots,
+      ready:Object.assign({}, this.ready), battle:battle, shots:shots, siege:siege,
       events:this.lastEvents, winner:this.winner, settings:this.settings };
   }
 };
@@ -1439,6 +1452,9 @@ function drawBoard(){
   ctx.fillText("♥", cx, cy-0.55*sy);
   ctx.fillStyle="#22242a"; ctx.font="700 "+(2.2*sy)+"px sans-serif";
   ctx.fillText(String(base.coreHp), cx, cy+5.6*sy);
+  var sm2 = s.siege && s.siege[viewPid];
+  if (sm2 && sm2>1){ ctx.fillStyle="#c22f2f"; ctx.font="800 "+(2.2*sy)+"px sans-serif"; ctx.textAlign="left";
+    ctx.fillText("×"+sm2, cx+3.6*sx, cy+5.6*sy); ctx.textAlign="center"; }
   /* battle units (interpolated) */
   if (s.battle && s.battle[viewPid]){
     var units=interpUnits(s.battle[viewPid]);

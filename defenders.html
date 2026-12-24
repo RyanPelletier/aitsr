@@ -158,7 +158,7 @@
       <div id="armyRow"></div>
       <div class="card" id="plotShop" style="display:none;border-color:#f5c518">
         <div style="display:flex;align-items:center">
-          <b style="flex:1">Build on this plot</b>
+          <b style="flex:1" id="plotShopTitle">Build on this plot</b>
           <button class="iconbtn" id="btnPlotShopClose">✕</button>
         </div>
         <div class="shoprow" id="plotShopCards" style="margin-top:8px"></div>
@@ -514,10 +514,13 @@ var Peers = {
 <script>
 /* ================= Defenders: definitions + host game =================
    Pure logic, no DOM — the host runs this and broadcasts snapshots.
-   Rules per defenders-spec-2026-12-23.md (Phase 1 scope):
-   16 plots, 3 towers (gun/railgun/rockets), 3 units (soldier/tank/
-   bomber), 60s build, flags capture (3 flags, plurality wins, split
-   = reset), bounties, carry-over armies, leave = funds split. */
+   Rules per defenders-spec-2026-12-23.md:
+   16 plots, 9 towers (gun/railgun/rockets/lightning/fire/water/
+   sonar/minecannon/mint), 5 units (soldier/tank/bomber/ranged/
+   arson), mines + force fields, 60s build, flags capture (3 flags,
+   plurality wins, split = reset), bounties, carry-over armies,
+   leave = funds split. Speed pass (Ryan, Dec 23): unit speeds and
+   tower rof x1.5 vs the original numbers, damage unchanged. */
 var COLORS = [
   { id:"red",    hex:"#e5484d" },
   { id:"blue",   hex:"#3e8ef7" },
@@ -526,15 +529,25 @@ var COLORS = [
   { id:"purple", hex:"#9e6bf0" }
 ];
 var UNIT_DEFS = {
-  soldier: { name:"Soldier", cost:10, hp:24,  dmg:3,  rof:1.0, speed:10,  range:7 },
-  tank:    { name:"Tank",    cost:50, hp:150, dmg:12, rof:0.5, speed:5,   range:7 },
-  bomber:  { name:"Bomber",  cost:20, hp:18,  dmg:12, rof:0,   speed:11,  range:0, aoe:8 }
+  soldier: { name:"Soldier", cost:10, hp:24,  dmg:3,  rof:1.0, speed:15,   range:7 },
+  tank:    { name:"Tank",    cost:50, hp:150, dmg:12, rof:0.5, speed:7.5,  range:7 },
+  bomber:  { name:"Bomber",  cost:20, hp:18,  dmg:12, rof:0,   speed:16.5, range:0, aoe:8 },
+  ranged:  { name:"Ranged",  cost:20, hp:16,  dmg:4,  rof:1.0, speed:15,   range:13 },
+  arson:   { name:"Arson",   cost:25, hp:16,  dmg:2,  rof:1.0, speed:15,   range:7, stealth:true, burnDps:6 }
 };
 var TOWER_DEFS = {
-  gun:     { name:"Gun Tower", cost:30, hp:40, dmg:4,  rof:2.0,  range:14 },
-  railgun: { name:"Railgun",   cost:70, hp:80, dmg:40, rof:0.25, range:24 },
-  rockets: { name:"Rockets",   cost:65, hp:85, dmg:18, rof:0.4,  range:20, aoe:7 }
+  gun:     { name:"Gun Tower", cost:30, hp:40, dmg:4,  rof:3.0,   range:14 },
+  railgun: { name:"Railgun",   cost:70, hp:80, dmg:40, rof:0.375, range:24 },
+  rockets: { name:"Rockets",   cost:65, hp:85, dmg:18, rof:0.6,   range:20, aoe:7 },
+  lightning: { name:"Lightning", cost:40, hp:25, dmg:9, rof:1.5,  range:14, chain:2 },
+  fire:    { name:"Fire",      cost:45, hp:90, dmg:3,  rof:1.5,   range:13, aoe:5, burnDps:3 },
+  water:   { name:"Water",     cost:35, hp:90, dmg:1,  rof:1.5,   range:13 },
+  sonar:   { name:"Sonar",     cost:25, hp:50, dmg:0,  rof:0,     range:19 },
+  minecannon: { name:"Mine Cannon", cost:55, hp:70, dmg:0, rof:0 },
+  mint:    { name:"Mint",      cost:60, hp:50, dmg:0,  rof:0 }
 };
+var MINE_COST=10, MINE_CAP=12, MINE_DMG=30, MINE_SPLASH=15;
+var SHIELD_COST=20, SHIELD_HP=40, MINT_PAY=15;
 /* Board geometry, logical 100x70. Enemies pour in at the top and
    descend to the castle (core) at the bottom, close to the player.
    One winding path, 16 plots. (Vertical layout: Ryan, Dec 23.) */
@@ -591,7 +604,7 @@ var HG = {
       color:color, parent:null, convertedAt:0, funds:0, ai:!!ai, away:false, left:false,
       wins:0, joinedSeq:this.seq };
     this.order.push(pid);
-    this.bases[pid] = { towers:{}, coreHp:100, flags:[] };
+    this.bases[pid] = { towers:{}, coreHp:100, flags:[], mineField:[] };
     this.pools[pid] = [];
     if (!this.hostPid && !ai) this.hostPid = pid;
     return pid;
@@ -617,7 +630,7 @@ var HG = {
     this.order.forEach(function(pid){
       var p=this.players[pid]; if (p.left) return;
       p.parent=null; p.funds=this.settings.startFunds;
-      this.bases[pid]={ towers:{}, coreHp:100, flags:[] }; this.pools[pid]=[];
+      this.bases[pid]={ towers:{}, coreHp:100, flags:[], mineField:[] }; this.pools[pid]=[];
     }, this);
     this.winner=null; this.round=0;
     this.enterBuild();
@@ -630,6 +643,9 @@ var HG = {
     var inc=this.incomeFor(this.round);
     this.activePids().forEach(function(pid){
       this.players[pid].funds += inc;
+      /* mint towers pay their owner on top of round income */
+      for (var plot in this.bases[pid].towers)
+        if (this.bases[pid].towers[plot].type==="mint") this.players[pid].funds += MINT_PAY;
       this.bases[pid].coreHp = 100;
       if (this.players[pid].ai) this.aiDecide(pid);
     }, this);
@@ -653,6 +669,17 @@ var HG = {
         if (!ud || p.funds<ud.cost) return;
         p.funds-=ud.cost;
         this.pools[pid].push({ type:m.type, hp:ud.hp, max:ud.hp });
+      } else if (m.t==="buyMine"){
+        var bm=this.bases[pid];
+        if (p.funds<MINE_COST || bm.mineField.length>=MINE_CAP) return;
+        p.funds-=MINE_COST;
+        this.placeMine(bm);
+      } else if (m.t==="buyShield"){
+        var bs=this.bases[pid], tws=bs.towers[m.plot];
+        if (!tws || tws.shield) return;
+        if (p.funds<SHIELD_COST) return;
+        p.funds-=SHIELD_COST;
+        tws.shield=SHIELD_HP; tws.shieldMax=SHIELD_HP; tws.invested+=SHIELD_COST;
       } else if (m.t==="target"){
         var tp=m.target;
         if (tp===null || tp===undefined){ this.targets[pid]=null; return; }
@@ -709,8 +736,8 @@ var HG = {
   /* ---------- AI ---------- */
   aiDecide:function(pid){
     var p=this.players[pid], base=this.bases[pid];
-    var template=["gun","gun","railgun","rockets","gun","railgun","rockets","gun",
-                  "railgun","rockets","gun","railgun","rockets","gun","railgun","rockets"];
+    var template=["gun","mint","gun","railgun","lightning","rockets","gun","sonar",
+                  "fire","railgun","water","rockets","gun","minecannon","railgun","rockets"];
     var built=Object.keys(base.towers).length;
     var reserve = this.round<=2 ? 30 : 20;
     while (built<16){
@@ -725,7 +752,9 @@ var HG = {
     while (p.funds>=10 && guard++<60){
       var r=Math.random();
       if (p.funds>=70 && r<0.3){ p.funds-=UNIT_DEFS.tank.cost; this.pools[pid].push({type:"tank",hp:UNIT_DEFS.tank.hp,max:UNIT_DEFS.tank.hp}); }
-      else if (p.funds>=20 && r<0.45){ p.funds-=UNIT_DEFS.bomber.cost; this.pools[pid].push({type:"bomber",hp:UNIT_DEFS.bomber.hp,max:UNIT_DEFS.bomber.hp}); }
+      else if (p.funds>=25 && r<0.42){ p.funds-=UNIT_DEFS.arson.cost; this.pools[pid].push({type:"arson",hp:UNIT_DEFS.arson.hp,max:UNIT_DEFS.arson.hp}); }
+      else if (p.funds>=20 && r<0.57){ p.funds-=UNIT_DEFS.bomber.cost; this.pools[pid].push({type:"bomber",hp:UNIT_DEFS.bomber.hp,max:UNIT_DEFS.bomber.hp}); }
+      else if (p.funds>=20 && r<0.7){ p.funds-=UNIT_DEFS.ranged.cost; this.pools[pid].push({type:"ranged",hp:UNIT_DEFS.ranged.hp,max:UNIT_DEFS.ranged.hp}); }
       else if (p.funds>=10){ p.funds-=UNIT_DEFS.soldier.cost; this.pools[pid].push({type:"soldier",hp:UNIT_DEFS.soldier.hp,max:UNIT_DEFS.soldier.hp}); }
       else break;
       if (p.funds<reserve && Math.random()<0.6) break;
@@ -747,6 +776,13 @@ var HG = {
   /* ---------- battle ---------- */
   enterBattle:function(){
     this.phase="battle"; this.phaseAt=this.time; this.battles={};
+    /* mine cannons seed each defending base's field (cap MINE_CAP) */
+    this.activePids().forEach(function(pid){
+      var base=this.bases[pid]; if (!base) return;
+      for (var plot in base.towers)
+        if (base.towers[plot].type==="minecannon")
+          for (var n=0;n<2 && base.mineField.length<MINE_CAP;n++) this.placeMine(base);
+    }, this);
     this.activePids().forEach(function(pid){
       var tp=this.targets[pid];
       if (!tp || !this.bases[tp] || !this.pools[pid].length) return;
@@ -764,15 +800,37 @@ var HG = {
     if (amt>0 && this.inGame(toPid)) this.players[toPid].funds+=amt;
     return amt;
   },
+  placeMine:function(base){
+    var pos=pathPos(PATH_LEN*(0.3 + Math.random()*0.68));
+    base.mineField.push({ x:Math.round(pos.x*10)/10, y:Math.round(pos.y*10)/10 });
+  },
+  /* all tower damage goes through here: force field drains first,
+     a kill pays the damager a bounty on the tower's invested value */
+  dmgTower:function(basePid, plot, dmg, byPid){
+    var base=this.bases[basePid]; if (!base) return;
+    var tw=base.towers[plot]; if (!tw) return;
+    var left=dmg;
+    if (tw.shield>0){ var s=Math.min(tw.shield, left); tw.shield-=s; left-=s; }
+    tw.hp-=left;
+    if (tw.hp<=0){ if (byPid) this.bounty(byPid, tw.invested); delete base.towers[plot]; }
+  },
+  /* a stealthed arson is targetable only while revealed: just after
+     attacking, or inside a friendly sonar's range on this base */
+  arsonRevealed:function(base, u){
+    if (u.revealUntil && this.time<u.revealUntil) return true;
+    for (var plot in base.towers){
+      if (base.towers[plot].type!=="sonar") continue;
+      var pp=PLOTS[plot], r=TOWER_DEFS.sonar.range;
+      if (dist2(pp[0],pp[1],u.x,u.y)<=r*r) return true;
+    }
+    return false;
+  },
   explode:function(b, basePid, u){
     var ud=UNIT_DEFS.bomber, r2=ud.aoe*ud.aoe, base=this.bases[basePid];
     this.shots.push({ b:basePid, x:u.x, y:u.y, k:"boom" });
     for (var plot in base.towers){
-      var tw=base.towers[plot], pp=PLOTS[plot];
-      if (dist2(u.x,u.y,pp[0],pp[1])<=r2){
-        tw.hp-=ud.dmg;
-        if (tw.hp<=0){ this.bounty(u.owner, tw.invested); delete base.towers[plot]; }
-      }
+      var pp=PLOTS[plot];
+      if (dist2(u.x,u.y,pp[0],pp[1])<=r2) this.dmgTower(basePid, plot, ud.dmg, u.owner);
     }
     if (dist2(u.x,u.y,CORE_POS.x,CORE_POS.y)<=r2) this.hitCore(b, basePid, u.owner, ud.dmg);
   },
@@ -790,13 +848,38 @@ var HG = {
       if (!base){ b.done=true; continue; }
       if (b.done) continue;
       var i, u, tw, plot;
+      /* water towers douse burns on friendly towers in range */
+      for (plot in base.towers){
+        tw=base.towers[plot];
+        if (tw.type!=="water") continue;
+        var wp=PLOTS[plot], wr=TOWER_DEFS.water.range;
+        for (var plotW in base.towers){
+          var twW=base.towers[plotW];
+          if (twW.burnUntil && dist2(wp[0],wp[1],PLOTS[plotW][0],PLOTS[plotW][1])<=wr*wr){ twW.burnUntil=0; twW.burnDps=0; }
+        }
+      }
+      /* burns tick: towers (bounty to whoever lit them) and units */
+      for (plot in base.towers){
+        tw=base.towers[plot];
+        if (tw.burnUntil && this.time<tw.burnUntil) this.dmgTower(basePid, plot, tw.burnDps*dt, tw.burnBy);
+      }
+      for (i=0;i<b.units.length;i++){
+        u=b.units[i]; if (u.dead) continue;
+        if (u.burnUntil && this.time<u.burnUntil){
+          u.hp-=u.burnDps*dt;
+          if (u.hp<=0){ u.dead=true; this.bounty(u.burnBy, UNIT_DEFS[u.type].cost);
+            if (u.type==="bomber") this.explode(b, basePid, u); }
+        }
+      }
       /* towers fire */
       for (plot in base.towers){
         tw=base.towers[plot]; tw.cd-=dt;
         if (tw.cd>0) continue;
         var td=TOWER_DEFS[tw.type], pp=PLOTS[plot], best=null, bestProg=-1;
+        if (td.rof<=0) continue;
         for (i=0;i<b.units.length;i++){
           u=b.units[i]; if (u.dead || u.dist<0) continue;
+          if (u.type==="arson" && !this.arsonRevealed(base, u)) continue;
           if (dist2(pp[0],pp[1],u.x,u.y) <= td.range*td.range && u.dist>bestProg){ best=u; bestProg=u.dist; }
         }
         if (best){
@@ -804,8 +887,18 @@ var HG = {
           this.shots.push({ b:basePid, x1:pp[0], y1:pp[1], x2:best.x, y2:best.y, k:tw.type });
           var victims=[best];
           if (td.aoe){ victims=b.units.filter(function(w){ return !w.dead && w!==best && dist2(best.x,best.y,w.x,w.y)<=td.aoe*td.aoe; }); victims.push(best); }
+          if (td.chain){
+            var chained=0;
+            for (i=0;i<b.units.length && chained<td.chain;i++){
+              var cv=b.units[i];
+              if (cv.dead || cv.dist<0 || victims.indexOf(cv)>=0) continue;
+              if (dist2(best.x,best.y,cv.x,cv.y)<=6*6){ victims.push(cv); chained++;
+                this.shots.push({ b:basePid, x1:best.x, y1:best.y, x2:cv.x, y2:cv.y, k:tw.type }); }
+            }
+          }
           victims.forEach(function(v){
             v.hp-=td.dmg;
+            if (td.burnDps){ v.burnDps=td.burnDps; v.burnUntil=this.time+3000; v.burnBy=basePid; }
             if (v.hp<=0 && !v.dead){ v.dead=true; this.bounty(basePid, UNIT_DEFS[v.type].cost);
               if (v.type==="bomber") this.explode(b, basePid, v); }
           }, this);
@@ -826,21 +919,44 @@ var HG = {
             if (d3<nearD){ nearD=d3; near=plot; } }
           u.cd-=dt;
           if (near!==null && nearD<=ud.range*ud.range){
-            if (u.cd<=0){ u.cd=1/ud.rof; tw=base.towers[near];
+            if (u.cd<=0){ u.cd=1/ud.rof;
               this.shots.push({ b:basePid, x1:u.x, y1:u.y, x2:PLOTS[near][0], y2:PLOTS[near][1], k:"u" });
-              tw.hp-=ud.dmg;
-              if (tw.hp<=0){ this.bounty(u.owner, tw.invested); delete base.towers[near]; }
+              this.dmgTower(basePid, near, ud.dmg, u.owner);
+              if (u.type==="arson"){ u.revealUntil=this.time+2000;
+                var twA=base.towers[near];
+                if (twA){ twA.burnDps=ud.burnDps; twA.burnUntil=this.time+3000; twA.burnBy=u.owner; } }
             }
             continue;
           }
           if (dist2(u.x,u.y,CORE_POS.x,CORE_POS.y)<=5.5*5.5){
             if (u.cd<=0){ u.cd=1/ud.rof; this.hitCore(b, basePid, u.owner, ud.dmg);
+              if (u.type==="arson") u.revealUntil=this.time+2000;
               this.shots.push({ b:basePid, x1:u.x, y1:u.y, x2:CORE_POS.x, y2:CORE_POS.y, k:"u" }); }
             continue;
           }
         }
         u.dist += ud.speed*dt;
         var pos=pathPos(Math.max(0,u.dist)); u.x=pos.x; u.y=pos.y;
+      }
+      /* mines: proximity trigger, stealth gives no protection */
+      if (base.mineField.length){
+        var kept=[];
+        base.mineField.forEach(function(mn){
+          var trig=null;
+          for (i=0;i<b.units.length;i++){ u=b.units[i];
+            if (!u.dead && u.dist>=0 && dist2(mn.x,mn.y,u.x,u.y)<=4*4){ trig=u; break; } }
+          if (!trig){ kept.push(mn); return; }
+          this.shots.push({ b:basePid, x:mn.x, y:mn.y, k:"boom" });
+          b.units.forEach(function(w){
+            if (w.dead) return;
+            var dmg = w===trig ? MINE_DMG : (dist2(mn.x,mn.y,w.x,w.y)<=3*3 ? MINE_SPLASH : 0);
+            if (!dmg) return;
+            w.hp-=dmg;
+            if (w.hp<=0){ w.dead=true; this.bounty(basePid, UNIT_DEFS[w.type].cost);
+              if (w.type==="bomber") this.explode(b, basePid, w); }
+          }, this);
+        }, this);
+        base.mineField=kept;
       }
       b.units=b.units.filter(function(w){ return !w.dead; });
       if (!b.units.length || base.coreHp<=0 || capHit) b.done=true;
@@ -887,7 +1003,7 @@ var HG = {
           base.flags=[];
           self.lastEvents.push({ t:"capture", at:pid, by:best });
         } else {
-          self.bases[pid]={ towers:{}, coreHp:100, flags:[] };
+          self.bases[pid]={ towers:{}, coreHp:100, flags:[], mineField:[] };
           self.pools[pid]=[];
           self.players[pid].funds=self.settings.startFunds;
           self.lastEvents.push({ t:"reset", at:pid });
@@ -930,8 +1046,9 @@ var HG = {
     this.order.forEach(function(pid){
       if (!this.bases[pid]) return;
       var tw=[]; for (var plot in this.bases[pid].towers){ var t=this.bases[pid].towers[plot];
-        tw.push({ plot:+plot, type:t.type, hp:Math.ceil(t.hp), max:t.max }); }
-      bases[pid]={ coreHp:Math.ceil(this.bases[pid].coreHp), flags:this.bases[pid].flags.slice(), towers:tw };
+        tw.push({ plot:+plot, type:t.type, hp:Math.ceil(t.hp), max:t.max, shield:Math.ceil(t.shield||0) }); }
+      bases[pid]={ coreHp:Math.ceil(this.bases[pid].coreHp), flags:this.bases[pid].flags.slice(), towers:tw,
+        mines:this.bases[pid].mineField.map(function(mn){ return { x:Math.round(mn.x*10)/10, y:Math.round(mn.y*10)/10 }; }) };
       pools[pid]=this.pools[pid].map(function(u){ return { type:u.type, hp:Math.ceil(u.hp), max:u.max }; });
     }, this);
     if (this.phase==="battle"){
@@ -1168,7 +1285,9 @@ function evText(ev, s){
 }
 function unitFig(u, col){
   var shape = u.type==="tank" ? "border-radius:4px;" :
-    u.type==="bomber" ? "clip-path:polygon(50% 0, 100% 100%, 0 100%);" : "border-radius:50%;";
+    u.type==="bomber" ? "clip-path:polygon(50% 0, 100% 100%, 0 100%);" :
+    u.type==="ranged" ? "clip-path:polygon(50% 0, 100% 50%, 50% 100%, 0 50%);" :
+    u.type==="arson" ? "clip-path:polygon(50% 100%, 100% 0, 0 0);" : "border-radius:50%;";
   return '<div class="ufig"><div class="ushape" style="background:'+col+';'+shape+'"></div>'+
     '<div class="uhp"><div style="width:'+Math.max(4, Math.round(u.hp/u.max*100))+'%"></div></div></div>';
 }
@@ -1176,22 +1295,47 @@ function renderPlotShop(s, me){
   var open = selPlot>=0 && viewPid===myPid && s.phase==="build";
   $("plotShop").style.display = open ? "block" : "none";
   if (!open) return;
-  $("plotShopCards").innerHTML = Object.keys(TOWER_DEFS).map(function(k){
-    var d=TOWER_DEFS[k];
-    return '<button class="shop" data-tw="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
-      '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>ROF '+d.rof+' · RNG '+d.range+'</span>'+
-      '<span class="cost">$'+d.cost+'</span></button>';
-  }).join("");
+  var myBase=s.bases[myPid], existing=null;
+  if (myBase) myBase.towers.forEach(function(t){ if (t.plot===selPlot) existing=t; });
+  var mineCount = myBase ? myBase.mines.length : 0;
+  var mineBtn = '<button class="shop" id="btnMine" '+((!me||me.funds<MINE_COST||mineCount>=MINE_CAP)?"disabled":"")+'>'+
+    '<span class="nm">Mine</span><span class="st">on the path · '+mineCount+'/'+MINE_CAP+' laid</span>'+
+    '<span class="cost">$'+MINE_COST+'</span></button>';
+  if (existing){
+    var d=TOWER_DEFS[existing.type];
+    $("plotShopTitle").textContent = d.name;
+    $("plotShopCards").innerHTML =
+      '<div class="shop" style="cursor:default"><span class="nm">'+d.name+'</span>'+
+      '<span class="st">HP '+existing.hp+'/'+existing.max+(existing.shield?' · 🛡 '+existing.shield:'')+'</span></div>'
+      + (existing.shield ? "" : '<button class="shop" id="btnShield" '+((!me||me.funds<SHIELD_COST)?"disabled":"")+'>'+
+        '<span class="nm">Force Field</span><span class="st">+'+SHIELD_HP+' shield on this tower</span><span class="cost">$'+SHIELD_COST+'</span></button>')
+      + mineBtn;
+  } else {
+    $("plotShopTitle").textContent = "Build on this plot";
+    $("plotShopCards").innerHTML = Object.keys(TOWER_DEFS).map(function(k){
+      var d=TOWER_DEFS[k];
+      var st2 = k==="mint" ? "pays $"+MINT_PAY+"/round" : k==="minecannon" ? "+2 mines per battle" :
+        k==="sonar" ? "reveals stealth" : ("ROF "+d.rof+" · RNG "+(d.range||0));
+      return '<button class="shop" data-tw="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
+        '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>'+st2+'</span>'+
+        '<span class="cost">$'+d.cost+'</span></button>';
+    }).join("") + mineBtn;
+  }
   Array.prototype.forEach.call($("plotShopCards").children, function(el){
+    if (!el.getAttribute || !el.getAttribute("data-tw")) return;
     el.onclick=function(){ var tw=el.getAttribute("data-tw"), plot=selPlot;
       selPlot=-1; sendIntent({t:"buyTower", type:tw, plot:plot}); };
   });
+  var mb=$("btnMine");
+  if (mb) mb.onclick=function(){ sendIntent({t:"buyMine"}); };
+  var sb=$("btnShield");
+  if (sb) sb.onclick=function(){ var plot=selPlot; selPlot=-1; sendIntent({t:"buyShield", plot:plot}); };
 }
 function renderBuild(s, me){
   $("unitShop").innerHTML = Object.keys(UNIT_DEFS).map(function(k){
     var d=UNIT_DEFS[k];
     return '<button class="shop" data-un="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
-      '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>'+(k==="bomber"?"explodes AOE":("ROF "+d.rof))+'</span>'+
+      '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>'+(k==="bomber"?"explodes AOE":k==="arson"?"stealth · burns towers":("ROF "+d.rof))+'</span>'+
       '<span class="cost">$'+d.cost+'</span></button>';
   }).join("");
   Array.prototype.forEach.call($("unitShop").children, function(el){
@@ -1230,6 +1374,12 @@ function drawBoard(){
   ctx.strokeStyle="#c9ccd4"; ctx.lineWidth=5.4*sy;
   ctx.beginPath(); PATH_PTS.forEach(function(p,i){ if(i===0) ctx.moveTo(p[0]*sx,p[1]*sy); else ctx.lineTo(p[0]*sx,p[1]*sy); }); ctx.stroke();
   ctx.strokeStyle="#e3e5eb"; ctx.lineWidth=3.4*sy; ctx.stroke();
+  /* mines on the path */
+  (base.mines||[]).forEach(function(mn){
+    var mx=mn.x*sx, my=mn.y*sy;
+    ctx.fillStyle="#2a2d34"; ctx.beginPath(); ctx.arc(mx, my, 1.1*sx, 0, 7); ctx.fill();
+    ctx.fillStyle="#e5484d"; ctx.beginPath(); ctx.arc(mx, my, 0.45*sx, 0, 7); ctx.fill();
+  });
   /* plots + towers */
   if (selPlot>=0 && viewPid===myPid && s.phase==="build"){
     var spp=PLOTS[selPlot];
@@ -1247,7 +1397,19 @@ function drawBoard(){
     ctx.fillStyle="#14141a";
     if (t.type==="gun"){ ctx.fillRect(x-0.7*sx, y-1.9*sy, 1.4*sx, 3.8*sy); }
     else if (t.type==="railgun"){ ctx.fillRect(x-0.45*sx, y-2.6*sy, 0.9*sx, 5.2*sy); ctx.fillRect(x-1.5*sx, y-0.6*sy, 3*sx, 1.2*sy); }
+    else if (t.type==="lightning"){ ctx.beginPath(); ctx.moveTo(x+0.7*sx, y-2.4*sy); ctx.lineTo(x-0.9*sx, y+0.3*sy); ctx.lineTo(x-0.1*sx, y+0.3*sy); ctx.lineTo(x-0.7*sx, y+2.4*sy); ctx.lineTo(x+0.9*sx, y-0.3*sy); ctx.lineTo(x+0.1*sx, y-0.3*sy); ctx.closePath(); ctx.fill(); }
+    else if (t.type==="fire"){ ctx.beginPath(); ctx.moveTo(x, y-2.5*sy); ctx.lineTo(x+1.7*sx, y+2.2*sy); ctx.lineTo(x-1.7*sx, y+2.2*sy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=col; ctx.beginPath(); ctx.moveTo(x, y-0.4*sy); ctx.lineTo(x+0.85*sx, y+2.2*sy); ctx.lineTo(x-0.85*sx, y+2.2*sy); ctx.closePath(); ctx.fill(); ctx.fillStyle="#14141a"; }
+    else if (t.type==="water"){ ctx.beginPath(); ctx.moveTo(x, y-2.6*sy); ctx.lineTo(x+0.8*sx, y-0.6*sy); ctx.lineTo(x-0.8*sx, y-0.6*sy); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y+0.7*sy, 1.5*sx, 0, 7); ctx.fill(); }
+    else if (t.type==="sonar"){ ctx.strokeStyle="#14141a"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(x, y, 1.8*sx, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, 0.55*sx, 0, 7); ctx.fill(); }
+    else if (t.type==="minecannon"){ ctx.strokeStyle="#14141a"; ctx.lineWidth=2; ctx.strokeRect(x-1.8*sx, y-1.8*sy, 3.6*sx, 3.6*sy);
+      [[0,-0.9],[-0.95,0.8],[0.95,0.8]].forEach(function(o){ ctx.beginPath(); ctx.arc(x+o[0]*sx, y+o[1]*sy, 0.5*sx, 0, 7); ctx.fill(); }); }
+    else if (t.type==="mint"){ ctx.font="800 "+(3.4*sy)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText("$", x, y+0.1*sy); }
     else { for (var a=-1;a<=1;a++) for (var b2=-1;b2<=1;b2++){ ctx.beginPath(); ctx.arc(x+a*1.1*sx, y+b2*1.1*sy, 0.5*sx, 0, 7); ctx.fill(); } }
+    if (t.shield){ ctx.strokeStyle="rgba(120,190,255,.9)"; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.arc(x, y, 3.3*sx, -Math.PI/2, -Math.PI/2 + (t.shield/SHIELD_HP)*Math.PI*2); ctx.stroke(); }
     hpBar(x, y-3.4*sy, 5*sx, t.hp/t.max);
   });
   /* core — a little castle with 3 pillars, one per flag slot */
@@ -1285,6 +1447,8 @@ function drawBoard(){
       ctx.fillStyle=col;
       if (u.t==="tank"){ ctx.fillRect(x-2*sx, y-2*sy, 4*sx, 4*sy); }
       else if (u.t==="bomber"){ ctx.beginPath(); ctx.moveTo(x, y-2.2*sy); ctx.lineTo(x+2*sx, y+1.6*sy); ctx.lineTo(x-2*sx, y+1.6*sy); ctx.closePath(); ctx.fill(); }
+      else if (u.t==="ranged"){ ctx.beginPath(); ctx.moveTo(x, y-2*sy); ctx.lineTo(x+1.8*sx, y); ctx.lineTo(x, y+2*sy); ctx.lineTo(x-1.8*sx, y); ctx.closePath(); ctx.fill(); }
+      else if (u.t==="arson"){ ctx.beginPath(); ctx.moveTo(x, y+2*sy); ctx.lineTo(x+1.9*sx, y-1.6*sy); ctx.lineTo(x-1.9*sx, y-1.6*sy); ctx.closePath(); ctx.fill(); }
       else { ctx.beginPath(); ctx.arc(x, y, 1.5*sx, 0, 7); ctx.fill(); }
       hpBar(x, y-3.1*sy, 4*sx, u.hp/(UNIT_DEFS[u.t].hp));
     });
@@ -1325,7 +1489,7 @@ function boardTap(ev){
   if (best<0 || bestD>26){ selPlot=-1; render(snap); return; }
   var base=snap.bases[myPid]; if (!base) return;
   var existing=null; base.towers.forEach(function(t){ if (t.plot===best) existing=t; });
-  if (existing){ selPlot=-1; render(snap); toast(TOWER_DEFS[existing.type].name+" — "+existing.hp+"/"+existing.max+" HP"); return; }
+  if (existing){ selPlot = (selPlot===best ? -1 : best); render(snap); return; }
   selPlot = (selPlot===best ? -1 : best);
   render(snap);
 }

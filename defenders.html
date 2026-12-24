@@ -1250,20 +1250,33 @@ function drawBoard(){
     else { for (var a=-1;a<=1;a++) for (var b2=-1;b2<=1;b2++){ ctx.beginPath(); ctx.arc(x+a*1.1*sx, y+b2*1.1*sy, 0.5*sx, 0, 7); ctx.fill(); } }
     hpBar(x, y-3.4*sy, 5*sx, t.hp/t.max);
   });
-  /* core */
+  /* core — a little castle with 3 pillars, one per flag slot */
   var cx=CORE_POS.x*sx, cy=CORE_POS.y*sy, cowner=playerByPid(viewPid);
-  ctx.fillStyle=cowner?effHex(cowner):"#888";
-  ctx.beginPath(); ctx.arc(cx, cy, 3.6*sx, 0, 7); ctx.fill();
-  ctx.fillStyle="#14141a"; ctx.font="800 "+(2.6*sy)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
-  ctx.fillText("♥", cx, cy+0.1*sy);
+  var ccol=cowner?effHex(cowner):"#888";
+  /* pillars (drawn first; they rise behind the keep) */
+  [-3.6,0,3.6].forEach(function(off, i){
+    var px=cx+off*sx;
+    ctx.fillStyle="#8f96a3";
+    ctx.fillRect(px-0.8*sx, cy-6.0*sy, 1.6*sx, 4.6*sy);
+    ctx.fillRect(px-1.15*sx, cy-6.8*sy, 2.3*sx, 0.9*sy);
+    ctx.strokeStyle="#6d727d"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(px, cy-6.8*sy); ctx.lineTo(px, cy-9.7*sy); ctx.stroke();
+    var f=base.flags[i];
+    if (f){ var fp=playerByPid(f); ctx.fillStyle=fp?effHex(fp):"#f55";
+      ctx.beginPath(); ctx.moveTo(px, cy-9.7*sy); ctx.lineTo(px+2.5*sx, cy-8.8*sy); ctx.lineTo(px, cy-7.9*sy); ctx.closePath(); ctx.fill(); }
+  });
+  /* keep */
+  ctx.fillStyle=ccol;
+  ctx.fillRect(cx-4.6*sx, cy-1.6*sy, 9.2*sx, 5.2*sy);
+  [-3.9,-1.3,1.3,3.9].forEach(function(off){ ctx.fillRect(cx+off*sx-0.65*sx, cy-2.5*sy, 1.3*sx, 0.9*sy); });
+  /* door + heart */
+  ctx.fillStyle="#14141a";
+  ctx.fillRect(cx-1.05*sx, cy+0.9*sy, 2.1*sx, 2.7*sy);
+  ctx.beginPath(); ctx.arc(cx, cy+0.9*sy, 1.05*sx, Math.PI, 0); ctx.fill();
+  ctx.font="800 "+(2.0*sy)+"px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText("♥", cx, cy-0.55*sy);
   ctx.fillStyle="#22242a"; ctx.font="700 "+(2.2*sy)+"px sans-serif";
   ctx.fillText(String(base.coreHp), cx, cy+5.6*sy);
-  base.flags.forEach(function(f, i){
-    var fp=playerByPid(f); ctx.fillStyle=fp?effHex(fp):"#f55";
-    var fx2=cx+(i-(base.flags.length-1)/2)*3.4*sx, fy2=cy-6.4*sy;
-    ctx.beginPath(); ctx.moveTo(fx2, fy2); ctx.lineTo(fx2, fy2-3.4*sy); ctx.lineTo(fx2+2.6*sx, fy2-2.4*sy);
-    ctx.lineTo(fx2, fy2-1.4*sy); ctx.fill();
-  });
   /* battle units (interpolated) */
   if (s.battle && s.battle[viewPid]){
     var units=interpUnits(s.battle[viewPid]);

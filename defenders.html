@@ -552,6 +552,7 @@ var TOWER_DEFS = {
 };
 var MINE_COST=10, MINE_CAP=12, MINE_DMG=30, MINE_SPLASH=15;
 var SHIELD_COST=20, SHIELD_HP=40, MINT_PAY=15;
+var ARMY_CAP=30;
 /* Board geometry, logical 100x70. Enemies pour in at the top and
    descend to the castle (core) at the bottom, close to the player.
    One winding path, 16 plots. (Vertical layout: Ryan, Dec 23.) */
@@ -670,7 +671,7 @@ var HG = {
         base.towers[m.plot]={ type:m.type, hp:td.hp, max:td.hp, invested:td.cost, cd:0 };
       } else if (m.t==="buyUnit"){
         var ud=UNIT_DEFS[m.type];
-        if (!ud || p.funds<ud.cost) return;
+        if (!ud || p.funds<ud.cost || this.pools[pid].length>=ARMY_CAP) return;
         p.funds-=ud.cost;
         this.pools[pid].push({ type:m.type, hp:ud.hp, max:ud.hp });
       } else if (m.t==="buyMine"){
@@ -753,7 +754,7 @@ var HG = {
       built++;
     }
     var guard=0;
-    while (p.funds>=10 && guard++<60){
+    while (p.funds>=10 && guard++<60 && this.pools[pid].length<ARMY_CAP){
       var r=Math.random();
       if (p.funds>=70 && r<0.3){ p.funds-=UNIT_DEFS.tank.cost; this.pools[pid].push({type:"tank",hp:UNIT_DEFS.tank.hp,max:UNIT_DEFS.tank.hp}); }
       else if (p.funds>=25 && r<0.42){ p.funds-=UNIT_DEFS.arson.cost; this.pools[pid].push({type:"arson",hp:UNIT_DEFS.arson.hp,max:UNIT_DEFS.arson.hp}); }
@@ -766,7 +767,7 @@ var HG = {
     /* target: finish flags first, else weakest base, sometimes richest */
     var cands=this.activePids().filter(function(q){ return this.rootOf(q)!==this.rootOf(pid); }, this);
     if (!cands.length){ this.targets[pid]=null; return; }
-    var myRoot=this.rootOf(pid), best=null, bestScore=-1;
+    var myRoot=this.rootOf(pid), best=null, bestScore=-1000000;
     cands.forEach(function(q){
       var flags=this.bases[q].flags.filter(function(f){ return f===pid; }).length;
       var towerHp=0; for (var k in this.bases[q].towers) towerHp+=this.bases[q].towers[k].hp;
@@ -1349,9 +1350,10 @@ function renderPlotShop(s, me){
   if (sb) sb.onclick=function(){ var plot=selPlot; selPlot=-1; sendIntent({t:"buyShield", plot:plot}); };
 }
 function renderBuild(s, me){
+  var pool0=(s.pools[myPid]||[]), atCap=pool0.length>=ARMY_CAP;
   $("unitShop").innerHTML = Object.keys(UNIT_DEFS).map(function(k){
     var d=UNIT_DEFS[k];
-    return '<button class="shop" data-un="'+k+'" '+(me&&me.funds<d.cost?"disabled":"")+'>'+
+    return '<button class="shop" data-un="'+k+'" '+((me&&me.funds<d.cost)||atCap?"disabled":"")+'>'+
       '<span class="nm">'+d.name+'</span><span class="st">HP '+d.hp+' · DMG '+d.dmg+'<br>'+(k==="bomber"?"explodes AOE":k==="arson"?"stealth · burns towers":("ROF "+d.rof))+'</span>'+
       '<span class="cost">$'+d.cost+'</span></button>';
   }).join("");
@@ -1360,7 +1362,7 @@ function renderBuild(s, me){
   });
   var pool=(s.pools[myPid]||[]);
   $("armyRow").innerHTML = pool.length ?
-    pool.map(function(u){ return unitFig(u, me?effHex(me):"#888"); }).join("") :
+    '<span class="dim">'+pool.length+'/'+ARMY_CAP+'</span> ' + pool.map(function(u){ return unitFig(u, me?effHex(me):"#888"); }).join("") :
     '<span class="dim">No units yet — recruit above, and tap an empty plot on your base to build towers</span>';
   renderPlotShop(s, me);
   /* target chips */

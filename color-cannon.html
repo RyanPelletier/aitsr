@@ -75,6 +75,11 @@
   #fireBtn:active{transform:translateY(4px);box-shadow:0 3px 0 #9c2b23;}
   #fireBtn:disabled{background:#5a5e66;box-shadow:0 7px 0 #3a3d42;color:#b9bec8;}
   #fireBtn.rf{background:#F2B134;box-shadow:0 7px 0 #a97a1d;color:#231a02;font-size:19px;}
+  #healBtn{width:76px;height:76px;border-radius:50%;font-size:16px;background:#43B581;box-shadow:0 6px 0 #2a7a57;flex:none;color:#fff;}
+  #healBtn:active{transform:translateY(4px);box-shadow:0 2px 0 #2a7a57;}
+  #healBtn:disabled{background:#5a5e66;box-shadow:0 6px 0 #3a3d42;color:#b9bec8;}
+  #myCannon.healed{animation:healPulse .3s;}
+  @keyframes healPulse{0%{transform:scale(1);}40%{transform:scale(1.12);}100%{transform:scale(1);}}
   #rfBarWrap{width:100%;height:8px;background:rgba(0,0,0,.4);border-radius:99px;margin-top:12px;overflow:hidden;}
   #rfBar{height:100%;width:0%;background:#F2B134;border-radius:99px;transition:width .15s;}
   #streakTxt{font-size:13px;color:#d7dae0;font-weight:700;margin-top:6px;min-height:17px;}
@@ -180,6 +185,7 @@
     <div id="ammoRow">
       <div id="ammoBox"><span class="lbl">AMMO</span><span id="ammoN">0</span></div>
       <button id="fireBtn">FIRE</button>
+      <button id="healBtn">HEAL</button>
     </div>
     <div id="rfBarWrap"><div id="rfBar"></div></div>
     <div id="streakTxt"></div>
@@ -215,8 +221,9 @@
     <button class="x" data-close="helpOvl">&#10005;</button>
     <h3>How to play</h3>
     <p><b>Answer questions</b> to earn ammo. Every right answer is +1 ammo.</p>
-    <p><b>Tap an enemy's name</b> up top to aim at them, then hit <b>FIRE</b>.</p>
+    <p><b>Tap an enemy's name</b> up top to aim at them, then hit <b>FIRE</b>. Ammo works both ways, 1 for 1: <b>FIRE</b> spends 1 ammo to hit them, <b>HEAL</b> spends 1 ammo to clear a hit off yourself.</p>
     <p>Getting shot pushes your color toward the shooter's color. Take enough hits and you <b>convert</b> — you switch sides and fight for their color. Anyone you converted comes with you.</p>
+    <p><b>Armor rises:</b> every conversion makes everyone tougher — the hits needed to convert go up by 1 for the rest of the round. The longer it runs, the more it becomes an endurance game.</p>
     <p>When every cannon on the field is one color, that color's player wins.</p>
     <p><b>Rapid fire:</b> answer fast and back-to-back to fill the gold bar. Full bar = free firing for a few seconds.</p>
     <p><b>Hosting tip:</b> turn on your phone hotspot first and have everyone join it before opening the game. The game then runs phone-to-phone — fast, and no cloud needed during play.</p>
@@ -686,7 +693,7 @@ var HG = {
   reset:function(code, hostName){
     this.P = {}; this.order = []; this.pending = {}; this.seq = 0; this.colorNext = 0;
     this.S = { phase:"lobby", settings:{hits:3, rfN:10, rfWin:11, rfDur:5},
-               startAt:0, winner:null, lastEv:null };
+               startAt:0, winner:null, lastEv:null, convs:0 };
     var hp = this.mkPlayer("host", "host", hostName);
     hp.isHost = true;
     this.broadcast();
@@ -700,6 +707,8 @@ var HG = {
   },
   byCid:function(cid){ for(var i=0;i<this.order.length;i++){ var p=this.P[this.order[i]]; if(p && p.cid===cid) return p; } return null; },
   rootOf:function(p){ var seen={}; while(p.leader!==p.pid && !seen[p.pid]){ seen[p.pid]=1; p=this.P[p.leader]; if(!p) break; } return p ? p.pid : null; },
+  // Rising armor: every conversion this round raises the hits needed by 1.
+  effHits:function(){ return this.S.settings.hits + (this.S.convs || 0); },
   uniqueName:function(name){
     var base = name || "Player", n = base, i = 2;
     var taken = {}; this.order.forEach(function(pid){ taken[this.P[pid].name] = 1; }, this);
@@ -741,7 +750,7 @@ var HG = {
       var p = self.P[pid];
       p.leader = pid; p.dmg = {}; p.ammo = 0; p.correctTs = []; p.rfUntil = 0;
     });
-    this.S.winner = null; this.S.lastEv = null;
+    this.S.winner = null; this.S.lastEv = null; this.S.convs = 0;
   },
   rematch:function(){
     var self = this;
@@ -777,12 +786,26 @@ var HG = {
     var side = this.rootOf(p);
     t.dmg[side] = (t.dmg[side] || 0) + 1;
     this.S.lastEv = {k:"hit", a:p.pid, b:t.pid, t:now};
-    if (t.dmg[side] >= this.S.settings.hits) this.convert(t, p);
+    if (t.dmg[side] >= this.effHits()) this.convert(t, p);
+    this.broadcast();
+  },
+  onHeal:function(p){
+    if (!p || this.S.phase!=="play") return;
+    // Clear one hit from the side closest to converting me (my biggest threat).
+    var myRoot = this.rootOf(p), topSide = null, topN = 0;
+    for (var s in p.dmg){ if (s!==myRoot && p.dmg[s] > topN){ topN = p.dmg[s]; topSide = s; } }
+    if (!topSide) return; // nothing to heal — don't spend the ammo
+    var now = Date.now(), rf = now < p.rfUntil;
+    if (!rf){ if (p.ammo <= 0) return; p.ammo--; }
+    p.dmg[topSide]--;
+    if (p.dmg[topSide] <= 0) delete p.dmg[topSide];
+    this.S.lastEv = {k:"heal", a:p.pid, t:now};
     this.broadcast();
   },
   convert:function(t, attacker){
     t.leader = attacker.pid;
     t.dmg = {};
+    this.S.convs = (this.S.convs || 0) + 1;
     this.S.lastEv = {k:"conv", a:attacker.pid, b:t.pid, t:Date.now()};
     this.checkWin();
   },
@@ -809,7 +832,7 @@ var HG = {
       this.order.forEach(function(pid){
         var p = self.P[pid];
         for (var side in p.dmg){
-          if (p.dmg[side] >= st.hits && side !== self.rootOf(p)){
+          if (p.dmg[side] >= self.effHits() && side !== self.rootOf(p)){
             var proxy = null;
             self.order.forEach(function(qid){ var q = self.P[qid]; if (self.rootOf(q)===side && qid!==pid) proxy = q; });
             if (proxy){ self.convert(p, proxy); changed = true; }
@@ -831,9 +854,9 @@ var HG = {
       return { pid:p.pid, name:p.name, color:p.color, side:self.rootOf(p), ammo:p.ammo,
                wins:p.wins, conn:p.conn, isHost:!!p.isHost,
                rfMs: Math.max(0, p.rfUntil - now),
-               dmgFrom: p.dmg, threat: topSide, threatF: topSide ? topN / self.S.settings.hits : 0 };
+               dmgFrom: p.dmg, threat: topSide, threatF: topSide ? topN / self.effHits() : 0 };
     });
-    return { v:this.seq, phase:this.S.phase, settings:this.S.settings, startAt:this.S.startAt,
+    return { v:this.seq, phase:this.S.phase, settings:this.S.settings, effHits:this.effHits(), startAt:this.S.startAt,
              winner:this.S.winner, lastEv:this.S.lastEv, players:players };
   },
   broadcast:function(){
@@ -863,6 +886,7 @@ var HG = {
     p.lastSeen = Date.now();
     if (d.kind==="answer") this.onAnswer(p, !!d.ok);
     else if (d.kind==="shoot") this.onShoot(p, d.target);
+    else if (d.kind==="heal") this.onHeal(p);
     else if (d.kind==="admin"){
       if (String(d.pin)===ADMIN_PIN && d.settings) this.applySettings(d.settings);
     }
@@ -1015,7 +1039,7 @@ var Game = {
       var ally = p.side===myRoot;
       var pips = "";
       var dealt = (p.dmgFrom && p.dmgFrom[myRoot]) || 0;
-      for (var i=0;i<S.settings.hits;i++) pips += i < dealt ? "\u25CF" : "\u25CB";
+      for (var i=0;i<(S.effHits || S.settings.hits);i++) pips += i < dealt ? "\u25CF" : "\u25CB";
       html += '<div class="foe' + (ally ? " ally" : "") + (p.conn ? "" : " off") +
               (Game.selected===p.pid ? " sel" : "") + '" data-pid="' + p.pid +
               '" style="background:' + (Game.playerByPid(p.side) || p).color + '">' +
@@ -1041,6 +1065,7 @@ var Game = {
     if (ev && ev.t !== this.lastEvT){
       this.lastEvT = ev.t;
       if (ev.k==="hit" && ev.b===me.pid) toast("You got hit!");
+      if (ev.k==="heal" && ev.a===me.pid) toast("Healed!");
       if (ev.k==="conv"){
         var cp = this.playerByPid(ev.b);
         if (cp) toast(ev.b===me.pid ? "You were converted!" : cp.name + " converted!");
@@ -1060,6 +1085,10 @@ var Game = {
     btn.disabled = !can;
     btn.classList.toggle("rf", rf);
     btn.textContent = rf ? Math.ceil(this.myRfLeft()/1000) + "" : "FIRE";
+    // heal: enabled when I have ammo (or rapid fire) and a hit on me to clear
+    var hurt = false;
+    for (var s in (me.dmgFrom || {})){ if (s!==me.side && me.dmgFrom[s] > 0){ hurt = true; break; } }
+    $("healBtn").disabled = !(hurt && (me.ammo > 0 || rf) && this.S.phase==="play");
     // streak bar
     var st = this.S.settings, now = Date.now(), winMs = st.rfWin * 1000;
     this.myTs = this.myTs.filter(function(t){ return now - t <= winMs; });
@@ -1150,6 +1179,14 @@ var Game = {
     c.classList.remove("recoil"); void c.offsetWidth; c.classList.add("recoil");
     if (Bus.role==="host"){ var p = HG.P[this.myPid]; if (p) HG.onShoot(p, this.selected); }
     else Bus.sendTo("host", {kind:"shoot", target:this.selected});
+  },
+  heal:function(){
+    var me = this.me(); if (!me) return;
+    if (!(me.ammo > 0 || this.myRfLeft() > 0)) { toast("Answer questions for ammo"); return; }
+    var c = $("myCannon");
+    c.classList.remove("healed"); void c.offsetWidth; c.classList.add("healed");
+    if (Bus.role==="host"){ var p = HG.P[this.myPid]; if (p) HG.onHeal(p); }
+    else Bus.sendTo("host", {kind:"heal"});
   },
   renderOver:function(){
     this.show("scrOver");
@@ -1242,6 +1279,7 @@ function leaveRoom(){
 $("leaveBtn").addEventListener("click", leaveRoom);
 $("leaveBtn2").addEventListener("click", leaveRoom);
 $("fireBtn").addEventListener("click", function(){ Game.fire(); });
+$("healBtn").addEventListener("click", function(){ Game.heal(); });
 $("helpBtn").addEventListener("click", function(){ $("helpOvl").classList.remove("hidden"); });
 document.querySelectorAll("[data-close]").forEach(function(el){
   el.addEventListener("click", function(){ $(el.getAttribute("data-close")).classList.add("hidden"); });
@@ -1291,7 +1329,7 @@ function drawPin(){
   });
 })();
 var ADM_DEFS = [
-  {k:"hits",  label:"Hits to convert",        sub:"Hits that flip a player to the shooter's color", lo:1, hi:9},
+  {k:"hits",  label:"Hits to convert",        sub:"Base hits that flip a player — rises +1 after every conversion", lo:1, hi:9},
   {k:"rfN",   label:"Answers for rapid fire", sub:"Correct answers inside the window",              lo:3, hi:30},
   {k:"rfWin", label:"Rapid fire window",      sub:"Seconds to land those answers in",               lo:5, hi:60},
   {k:"rfDur", label:"Rapid fire length",      sub:"Seconds of free firing",                         lo:2, hi:30}

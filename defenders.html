@@ -520,7 +520,11 @@ var Peers = {
    arson), mines + force fields, 60s build, flags capture (3 flags,
    plurality wins, split = reset), bounties, carry-over armies,
    leave = funds split. Speed pass (Ryan, Dec 23): unit speeds and
-   tower rof x1.5 vs the original numbers, damage unchanged. */
+   tower rof x1.5 vs the original numbers, damage unchanged.
+   Army toughness pass (Ryan, Dec 25: "armies are far too easily
+   defeated"): unit HP x2 (tank x1.5), tower damage unchanged.
+   A soldier now survives a railgun hit and a mine; a single gun
+   tower needs ~4s on a soldier instead of ~2s. */
 var COLORS = [
   { id:"red",    hex:"#e5484d" },
   { id:"blue",   hex:"#3e8ef7" },
@@ -529,22 +533,22 @@ var COLORS = [
   { id:"purple", hex:"#9e6bf0" }
 ];
 var UNIT_DEFS = {
-  soldier: { name:"Soldier", cost:10, hp:24,  dmg:3,  rof:1.0, speed:15,   range:7 },
-  tank:    { name:"Tank",    cost:50, hp:150, dmg:12, rof:0.5, speed:7.5,  range:7 },
-  bomber:  { name:"Bomber",  cost:20, hp:18,  dmg:12, rof:0,   speed:16.5, range:0, aoe:8 },
-  ranged:  { name:"Ranged",  cost:20, hp:16,  dmg:4,  rof:1.0, speed:15,   range:13 },
-  arson:   { name:"Arson",   cost:25, hp:16,  dmg:2,  rof:1.0, speed:15,   range:7, stealth:true, burnDps:6 }
+  soldier: { name:"Soldier", cost:10, hp:96,  dmg:3,  rof:1.0, speed:15,   range:7 },
+  tank:    { name:"Tank",    cost:50, hp:450, dmg:12, rof:0.5, speed:7.5,  range:7 },
+  bomber:  { name:"Bomber",  cost:20, hp:72,  dmg:12, rof:0,   speed:16.5, range:0, aoe:8 },
+  ranged:  { name:"Ranged",  cost:20, hp:64,  dmg:4,  rof:1.0, speed:15,   range:13 },
+  arson:   { name:"Arson",   cost:25, hp:64,  dmg:2,  rof:1.0, speed:15,   range:7, stealth:true, burnDps:6 }
 };
 var TOWER_DEFS = {
-  gun:     { name:"Gun Tower", cost:30, hp:40, dmg:4,  rof:3.0,   range:14 },
-  railgun: { name:"Railgun",   cost:70, hp:80, dmg:40, rof:0.375, range:24 },
-  rockets: { name:"Rockets",   cost:65, hp:85, dmg:18, rof:0.6,   range:20, aoe:7 },
-  lightning: { name:"Lightning", cost:40, hp:25, dmg:9, rof:1.5,  range:14, chain:2 },
-  fire:    { name:"Fire",      cost:45, hp:90, dmg:3,  rof:1.5,   range:13, aoe:5, burnDps:3 },
-  water:   { name:"Water",     cost:35, hp:90, dmg:1,  rof:1.5,   range:13 },
-  sonar:   { name:"Sonar",     cost:25, hp:50, dmg:0,  rof:0,     range:19 },
-  minecannon: { name:"Mine Cannon", cost:55, hp:70, dmg:0, rof:0 },
-  mint:    { name:"Mint",      cost:60, hp:50, dmg:0,  rof:0 }
+  gun:     { name:"Gun Tower", cost:30, hp:20, dmg:4,  rof:3.0,   range:14 },
+  railgun: { name:"Railgun",   cost:70, hp:40, dmg:40, rof:0.375, range:24 },
+  rockets: { name:"Rockets",   cost:65, hp:43, dmg:18, rof:0.6,   range:20, aoe:7 },
+  lightning: { name:"Lightning", cost:40, hp:13, dmg:9, rof:1.5,  range:14, chain:2 },
+  fire:    { name:"Fire",      cost:45, hp:45, dmg:3,  rof:1.5,   range:13, aoe:5, burnDps:3 },
+  water:   { name:"Water",     cost:35, hp:45, dmg:1,  rof:1.5,   range:13 },
+  sonar:   { name:"Sonar",     cost:25, hp:25, dmg:0,  rof:0,     range:19 },
+  minecannon: { name:"Mine Cannon", cost:55, hp:35, dmg:0, rof:0 },
+  mint:    { name:"Mint",      cost:60, hp:25, dmg:0,  rof:0 }
 };
 var MINE_COST=10, MINE_CAP=12, MINE_DMG=30, MINE_SPLASH=15;
 var SHIELD_COST=20, SHIELD_HP=40, MINT_PAY=15;

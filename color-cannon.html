@@ -65,6 +65,7 @@
   @keyframes foeShake{0%,100%{transform:translateX(0);}25%{transform:translateX(-4px);}75%{transform:translateX(4px);}}
   #stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;padding:6px 0;}
   #myCannon{width:150px;height:120px;transition:transform .1s;}
+  #myCannon #cannonG rect,#myCannon #cannonG circle{stroke:#000;stroke-width:4.5;stroke-linejoin:round;}
   #myCannon.recoil{animation:recoil .22s;}
   @keyframes recoil{0%{transform:translateY(0);}35%{transform:translateY(7px) scale(.97);}100%{transform:translateY(0);}}
   #myName{font-size:19px;font-weight:800;margin-top:2px;text-shadow:0 2px 6px rgba(0,0,0,.4);}

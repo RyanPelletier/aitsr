@@ -208,8 +208,8 @@
     <div class="helpbody">
       <p><b>Goal:</b> be the last color standing. Capture every other base.</p>
       <p><b>Each round:</b> 1 minute to build. Buy towers on your plots, recruit an army, pick a target by name. Battles then play out everywhere at once.</p>
-      <p><b>Flags:</b> if your core takes any damage in a round, the attacker who hurt it most plants a flag at your base. <b>3 flags and you're captured</b> by whoever planted the most — you keep your base, army and funds, but you fight for their side now, and everyone you captured flips with you. If the flags are split with no winner, you lose everything and restart with 100 funds.</p>
-      <p><b>Money:</b> income every round, plus a bounty of 25% of the cost of anything your towers or units kill. Surviving units come home and fight again next round.</p>
+      <p><b>Flags:</b> if your core takes any damage in a round, the attacker who hurt it most plants a flag at your base. <b>3 flags and you're captured</b> by the side that planted the most (flags from allies on the same side combine) — you keep your base, army and funds, but you fight for their side now, and everyone you captured flips with you. If the flags split with no winner, you are ELIMINATED from the game — the tied sides split 25% of everything you built, and anyone you captured passes to your side leader. Late game speeds up: from round 15 only 2 flags are needed, from round 25 just 1.</p>
+      <p><b>Money:</b> income every round (it stops growing after round 12), plus a bounty of 25% of the cost of anything your towers or units kill. Big armies cost upkeep: over 15 units your income drops to 70%, over 24 to 40%. Armies cap at 30 units. Surviving units come home and fight again next round.</p>
       <p><b>Leaving:</b> a player who leaves splits their funds among the others — a captured ally's funds stay inside their side.</p>
     </div>
     <button class="bigbtn primary" id="btnHelpClose">GOT IT</button>
@@ -540,15 +540,15 @@ var UNIT_DEFS = {
   arson:   { name:"Arson",   cost:25, hp:64,  dmg:2,  rof:1.0, speed:15,   range:7, stealth:true, burnDps:6 }
 };
 var TOWER_DEFS = {
-  gun:     { name:"Gun Tower", cost:30, hp:20, dmg:4,  rof:3.0,   range:14 },
-  railgun: { name:"Railgun",   cost:70, hp:40, dmg:40, rof:0.375, range:24 },
-  rockets: { name:"Rockets",   cost:65, hp:43, dmg:18, rof:0.6,   range:20, aoe:7 },
-  lightning: { name:"Lightning", cost:40, hp:13, dmg:9, rof:1.5,  range:14, chain:2 },
-  fire:    { name:"Fire",      cost:45, hp:45, dmg:3,  rof:1.5,   range:13, aoe:5, burnDps:3 },
-  water:   { name:"Water",     cost:35, hp:45, dmg:1,  rof:1.5,   range:13 },
-  sonar:   { name:"Sonar",     cost:25, hp:25, dmg:0,  rof:0,     range:19 },
-  minecannon: { name:"Mine Cannon", cost:55, hp:35, dmg:0, rof:0 },
-  mint:    { name:"Mint",      cost:60, hp:25, dmg:0,  rof:0 }
+  gun:     { name:"Gun Tower", cost:30, hp:26, dmg:4,  rof:3.0,   range:14 },
+  railgun: { name:"Railgun",   cost:70, hp:52, dmg:40, rof:0.375, range:24 },
+  rockets: { name:"Rockets",   cost:65, hp:56, dmg:18, rof:0.6,   range:20, aoe:7 },
+  lightning: { name:"Lightning", cost:40, hp:17, dmg:9, rof:1.5,  range:14, chain:2 },
+  fire:    { name:"Fire",      cost:45, hp:59, dmg:3,  rof:1.5,   range:13, aoe:5, burnDps:3 },
+  water:   { name:"Water",     cost:35, hp:59, dmg:1,  rof:1.5,   range:13 },
+  sonar:   { name:"Sonar",     cost:25, hp:33, dmg:0,  rof:0,     range:19 },
+  minecannon: { name:"Mine Cannon", cost:55, hp:46, dmg:0, rof:0 },
+  mint:    { name:"Mint",      cost:60, hp:33, dmg:0,  rof:0 }
 };
 var MINE_COST=10, MINE_CAP=12, MINE_DMG=30, MINE_SPLASH=15;
 var SHIELD_COST=20, SHIELD_HP=40, MINT_PAY=15;
@@ -598,7 +598,9 @@ var HG = {
     this.settings=Object.assign({}, DEFAULT_SETTINGS);
     this.lastEvents=[]; this.winner=null; this.hostPid=null; this.seq=0;
   },
-  incomeFor:function(round){ return this.settings.incomeBase + this.settings.incomeGrowth*(round-1); },
+  incomeFor:function(round){ return this.settings.incomeBase + this.settings.incomeGrowth*Math.min(round-1,11); },
+  flagsNeeded:function(){ if (this.round>=25) return 1; if (this.round>=15) return 2; return this.settings.flagsToCapture; },
+  upkeepMult:function(pid){ var n=this.pools[pid].length; return n<=15 ? 1 : (n<=24 ? 0.7 : 0.4); },
 
   addPlayer:function(cid, name, ai){
     if (this.order.length>=5) return null;
@@ -645,9 +647,8 @@ var HG = {
     this.round++;
     this.phase="build"; this.phaseAt=this.time;
     this.targets={}; this.ready={}; this.battles={};
-    var inc=this.incomeFor(this.round);
     this.activePids().forEach(function(pid){
-      this.players[pid].funds += inc;
+      this.players[pid].funds += Math.round(this.incomeFor(this.round)*this.upkeepMult(pid));
       /* mint towers pay their owner on top of round income */
       for (var plot in this.bases[pid].towers)
         if (this.bases[pid].towers[plot].type==="mint") this.players[pid].funds += MINT_PAY;
@@ -769,7 +770,8 @@ var HG = {
     if (!cands.length){ this.targets[pid]=null; return; }
     var myRoot=this.rootOf(pid), best=null, bestScore=-1000000;
     cands.forEach(function(q){
-      var flags=this.bases[q].flags.filter(function(f){ return f===pid; }).length;
+      var myR=this.rootOf(pid);
+      var flags=this.bases[q].flags.filter(function(f){ return this.rootOf(f)===myR; }, this).length;
       var towerHp=0; for (var k in this.bases[q].towers) towerHp+=this.bases[q].towers[k].hp;
       var score=flags*300 - towerHp + Math.random()*40;
       if (Math.random()<0.2) score += this.players[q].funds*0.5;
@@ -1010,19 +1012,32 @@ var HG = {
     });
     this.activePids().slice().forEach(function(pid){
       var base=self.bases[pid]; if (!base) return;
-      if (base.flags.length>=self.settings.flagsToCapture){
+      if (base.flags.length>=self.flagsNeeded()){
         var counts={}, best=null, bestN=0, tie=false;
-        base.flags.forEach(function(f){ if (self.inGame(f)){ counts[f]=(counts[f]||0)+1; } });
+        base.flags.forEach(function(f){ if (self.inGame(f)){ var rf=self.rootOf(f); counts[rf]=(counts[rf]||0)+1; } });
         for (var f in counts){ if (counts[f]>bestN){ bestN=counts[f]; best=f; tie=false; } else if (counts[f]===bestN) tie=true; }
         if (best && !tie){
           self.players[pid].parent=best; self.players[pid].convertedAt=++self.seq;
           base.flags=[];
           self.lastEvents.push({ t:"capture", at:pid, by:best });
         } else {
-          self.bases[pid]={ towers:{}, coreHp:100, flags:[], mineField:[] };
-          self.pools[pid]=[];
-          self.players[pid].funds=self.settings.startFunds;
-          self.lastEvents.push({ t:"reset", at:pid });
+          var tiedRoots=[];
+          for (var f2 in counts) if (counts[f2]===bestN) tiedRoots.push(f2);
+          if (tie && tiedRoots.length>=2){
+            /* split capture: victim is ELIMINATED; tied sides split 25% of their built value */
+            var built=0;
+            for (var pl in base.towers) built+=base.towers[pl].invested||0;
+            (self.pools[pid]||[]).forEach(function(u){ built+=UNIT_DEFS[u.type].cost; });
+            var per=Math.floor(Math.round(built*self.settings.bountyPct/100)/tiedRoots.length);
+            tiedRoots.forEach(function(r){ if (self.players[r]) self.players[r].funds+=per; });
+            self.lastEvents.push({ t:"elim", at:pid, by:tiedRoots[0], n:tiedRoots.length, pay:per });
+            self.processLeave(pid);
+          } else {
+            self.bases[pid]={ towers:{}, coreHp:100, flags:[], mineField:[] };
+            self.pools[pid]=[];
+            self.players[pid].funds=self.settings.startFunds;
+            self.lastEvents.push({ t:"reset", at:pid });
+          }
         }
       }
     });
@@ -1299,6 +1314,7 @@ function evText(ev, s){
   if (ev.t==="flag") return "⚑ "+(by?esc(by.name):"?")+" planted a flag on "+(at?esc(at.name):"?")+"'s base";
   if (ev.t==="capture") return "🏴 "+(at?esc(at.name):"?")+" was CAPTURED by "+(by?esc(by.name):"?")+" and fights for their side now";
   if (ev.t==="reset") return "💥 "+(at?esc(at.name):"?")+"'s flags were split with no winner — base wiped, back to 100 funds";
+  if (ev.t==="elim") return "☠ "+(at?esc(at.name):"?")+" was ELIMINATED in a split capture — the tied sides split the spoils"+(ev.pay?(" ($"+ev.pay+" each)"):"");
   return "";
 }
 function unitFig(u, col){

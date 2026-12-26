@@ -96,6 +96,18 @@
   #toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#f5c518; color:#141414;
     font-weight:700; padding:11px 18px; border-radius:999px; display:none; z-index:60; max-width:92vw; text-align:center; }
   a.hub { color:#1668c4; text-decoration:none; font-size:14px; }
+  /* spectator */
+  #scrSpec { background:#141419; min-height:100vh; }
+  .specBar { display:flex; align-items:center; gap:12px; padding:10px 14px; color:#f2f2f5;
+    position:sticky; top:0; background:#141419; z-index:5; }
+  .specBar .logo { font-weight:800; font-size:17px; letter-spacing:.5px; }
+  #specMeta { flex:1; color:#a7a7b3; font-size:14px; }
+  #specGrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:12px; padding:6px 12px 16px; }
+  .specPanel { background:#1e1e26; border:1px solid #33333f; border-radius:14px; overflow:hidden; }
+  .specHead { display:flex; align-items:center; gap:9px; padding:8px 12px; color:#f2f2f5; }
+  .specName { font-weight:700; font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .specStat { color:#c9c9d4; font-size:14px; font-weight:600; }
+  canvas.specCv { width:100%; display:block; background:#fafafc; }
 </style>
 </head>
 <body>
@@ -113,7 +125,8 @@
     <div class="card">
       <div class="lbl" style="margin-top:0">Join with a code</div>
       <input type="text" id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off">
-      <button class="bigbtn" id="btnJoin" style="margin-bottom:0">JOIN</button>
+      <button class="bigbtn" id="btnJoin">JOIN</button>
+      <button class="bigbtn" id="btnSpec" style="margin-bottom:0">📺 SPECTATE</button>
     </div>
     <div style="text-align:center;margin-top:16px"><a class="hub" href="index.html">← All games</a>
     &nbsp;·&nbsp;<a class="hub" href="#" id="helpLink">How to play</a></div>
@@ -145,6 +158,7 @@
     <span class="pill" id="phasePill">BUILD</span>
     <span class="pill" id="fundsPill">$0</span>
     <span class="sp"></span>
+    <button class="iconbtn" id="btnSpecMode">📺</button>
     <button class="iconbtn" id="btnHelp2">?</button>
     <button class="iconbtn" id="btnLeaveGame">Leave</button>
   </div>
@@ -200,6 +214,15 @@
     <div id="adminRows"></div>
     <button class="bigbtn primary" id="btnAdminClose">DONE</button>
   </div>
+</div>
+
+<div id="scrSpec" class="screen">
+  <div class="specBar">
+    <div class="logo">🛡️ DEFENDERS</div>
+    <div id="specMeta">Connecting…</div>
+    <button class="iconbtn" id="btnSpecExit">Exit</button>
+  </div>
+  <div id="specGrid"></div>
 </div>
 
 <div class="ovl" id="helpOvl">
@@ -1112,13 +1135,14 @@ function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block
 function wakeLock(){ try{ if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function(){}); }catch(e){} }
 
 var role=null, code=null, myPid=null, snap=null, viewPid=null, selPlot=-1;
+var specMode=false, specSig="", cvMain=null;
 var hostTimer=null, bseq=0, lastJson="", lastSentAt=0;
 var prevSnap=null, prevAt=0, curAt=0, fx=[];
 var AI_NAMES=["Bot Max","Bot Ivy","Bot Rex","Bot Zoe","Bot Pip"];
 var isSolo=false;
 
 function myName(){ return ($("nameIn").value||"").trim() || "Player"; }
-function show(id){ ["scrHome","scrLobby","scrGame"].forEach(function(s){ $(s).classList.toggle("on", s===id); }); }
+function show(id){ ["scrHome","scrLobby","scrGame","scrSpec"].forEach(function(s){ $(s).classList.toggle("on", s===id); }); }
 function playerByPid(pid){ if (!snap) return null;
   for (var i=0;i<snap.players.length;i++) if (snap.players[i].pid===pid) return snap.players[i]; return null; }
 function colorHex(idx){ return COLORS[idx % COLORS.length].hex; }
@@ -1173,6 +1197,7 @@ function pushState(force){
 function onNetMsg(d, fromCid){
   if (role==="host"){
     if (d.kind==="hello"){
+      if (d.spec){ Bus.sendTo(fromCid, {kind:"welcome", spec:true}); pushState(true); return; }
       var pid=null;
       if (d.pid && HG.players[d.pid] && !HG.players[d.pid].left && !HG.players[d.pid].ai) pid=d.pid;
       if (!pid){
@@ -1187,8 +1212,9 @@ function onNetMsg(d, fromCid){
       for (var pid2 in HG.players) if (HG.players[pid2].cid===fromCid && !HG.players[pid2].ai){ HG.intent(pid2, d.m); break; }
       pushState(false);
     }
-  } else if (role==="joiner"){
+  } else if (role==="joiner" || role==="spec"){
     if (d.kind==="welcome"){
+      if (d.spec){ show("scrSpec"); return; }
       myPid=d.pid;
       try{ sessionStorage.setItem("df-pid-"+code, myPid); }catch(e){}
       show("scrLobby");
@@ -1217,11 +1243,22 @@ function startJoin(){
   Bus.sendTo("host", { kind:"hello", name:myName(), pid:saved });
   toast("Joining "+code+"…");
 }
+function startSpec(){
+  var c=($("codeIn").value||"").trim().toUpperCase();
+  if (c.length!==4){ toast("Enter the 4-letter code"); return; }
+  code=c; role="spec"; isSolo=false; specMode=false; specSig="";
+  Bus.init(code, "spec", onNetMsg);
+  Bus.sendTo("host", { kind:"hello", name:"Spectator", spec:true });
+  $("specMeta").textContent="Connecting to "+code+"…";
+  $("specGrid").innerHTML="";
+  show("scrSpec");
+  wakeLock();
+}
 function teardown(){
   clearInterval(hostTimer); hostTimer=null;
   try{ if (Bus.unsub) Bus.unsub(); }catch(e){}
   try{ if (Bus.bc) Bus.bc.close(); }catch(e){}
-  role=null; myPid=null; snap=null; viewPid=null;
+  role=null; myPid=null; snap=null; viewPid=null; specMode=false; specSig="";
   show("scrHome");
 }
 
@@ -1229,6 +1266,7 @@ function teardown(){
 function render(s){
   prevSnap=snap; prevAt=curAt; snap=s; curAt=Date.now();
   if (s.shots && s.shots.length) s.shots.forEach(function(sh){ sh.ttl=170; fx.push(sh); });
+  if (role==="spec" || specMode){ renderSpec(s); return; }
   if (!viewPid || !playerByPid(viewPid) || playerByPid(viewPid).left) viewPid=myPid;
   if (s.phase==="lobby") renderLobby(s); else renderGame(s);
 }
@@ -1397,10 +1435,53 @@ function renderBuild(s, me){
   $("btnReady").disabled = ready || !hasTarget;
 }
 
+/* ---------- spectator ---------- */
+function specPlayers(s){ return s.players.filter(function(p){ return !p.left; }); }
+function renderSpec(s){
+  show("scrSpec");
+  $("specMeta").textContent = s.phase==="lobby" ? "Lobby — waiting for the game to start" :
+    "Round "+s.round+" · "+(s.phase==="build" ? "Building" : s.phase==="battle" ? "⚔️ Battle" :
+    s.phase==="results" ? "Round over" : "🏆 Game over")+
+    (s.phase==="over" && s.winner && playerByPid(s.winner) ? " · Winner: "+playerByPid(s.winner).name : "");
+  var ps=specPlayers(s);
+  var sig=ps.map(function(p){ return p.pid; }).join(",");
+  if (sig!==specSig){
+    specSig=sig;
+    $("specGrid").innerHTML = ps.map(function(p){
+      return '<div class="specPanel"><div class="specHead"><span class="dot" style="background:'+effHex(p)+'"></span>'+
+        '<span class="specName">'+esc(p.name)+'</span><span class="specStat" id="specStat-'+p.pid+'"></span></div>'+
+        '<canvas class="specCv" id="specCv-'+p.pid+'" width="500" height="350"></canvas></div>';
+    }).join("") || '<div style="color:#a7a7b3;padding:18px">No players yet</div>';
+  }
+  ps.forEach(function(p){
+    var base=s.bases[p.pid], el=$("specStat-"+p.pid);
+    if (el && base) el.textContent="♥ "+base.coreHp+" · ⚑ "+base.flags.length+" · 🪖 "+(s.pools[p.pid]?s.pools[p.pid].length:0)+
+      (s.phase==="battle" && s.siege && s.siege[p.pid]>1 ? " · siege ×"+s.siege[p.pid] : "");
+  });
+}
+function drawSpec(){
+  if (!snap) return;
+  var first=true;
+  specPlayers(snap).forEach(function(p){
+    var c=$("specCv-"+p.pid); if (!c) return;
+    drawBase(c, c.getContext("2d"), p.pid, first); first=false;
+  });
+}
+
 /* ---------- canvas ---------- */
 var cv, ctx;
 function drawBoard(){
   if (!snap || snap.phase==="lobby" || !$("scrGame").classList.contains("on")) return;
+  drawBase(cv, ctx, viewPid, true);
+}
+function drawBase(c2, x2, pid, fxTick){
+  if (!snap || snap.phase==="lobby" || !snap.bases[pid]) return;
+  var _cv=cv, _ctx=ctx, _vp=viewPid;
+  cv=c2; ctx=x2; viewPid=pid;
+  drawBoardBody(fxTick);
+  cv=_cv; ctx=_ctx; viewPid=_vp;
+}
+function drawBoardBody(fxTick){
   var s=snap, base=s.bases[viewPid]; if (!base) return;
   var W=cv.width, H=cv.height, sx=W/100, sy=H/70;
   ctx.clearRect(0,0,W,H);
@@ -1416,7 +1497,7 @@ function drawBoard(){
     ctx.fillStyle="#e5484d"; ctx.beginPath(); ctx.arc(mx, my, 0.45*sx, 0, 7); ctx.fill();
   });
   /* plots + towers */
-  if (selPlot>=0 && viewPid===myPid && s.phase==="build"){
+  if (selPlot>=0 && viewPid===myPid && s.phase==="build" && cv===cvMain){
     var spp=PLOTS[selPlot];
     ctx.strokeStyle="#e0a800"; ctx.lineWidth=3;
     ctx.strokeRect(spp[0]*sx-2.9*sx, spp[1]*sy-2.9*sy, 5.8*sx, 5.8*sy);
@@ -1492,10 +1573,10 @@ function drawBoard(){
     });
   }
   /* shots fx */
-  fx=fx.filter(function(sh){ return sh.ttl>0; });
+  if (fxTick){ fx.forEach(function(sh){ sh.ttl-=16; }); fx=fx.filter(function(sh){ return sh.ttl>0; }); }
   fx.forEach(function(sh){
-    if (sh.b!==viewPid) { sh.ttl-=16; return; }
-    sh.ttl-=16; var a=Math.max(0, sh.ttl/170);
+    if (sh.b!==viewPid) return;
+    var a=Math.max(0, sh.ttl/170);
     if (sh.k==="boom"){ ctx.strokeStyle="rgba(255,170,40,"+a+")"; ctx.lineWidth=3;
       ctx.beginPath(); ctx.arc(sh.x*sx, sh.y*sy, (1-a)*7*sx+2*sx, 0, 7); ctx.stroke(); return; }
     ctx.strokeStyle = sh.k==="u" ? "rgba(235,150,15,"+(a*0.8)+")" : "rgba(25,110,220,"+(a*0.8)+")";
@@ -1559,8 +1640,11 @@ function drawAdmin(){
 
 /* ---------- wiring ---------- */
 window.addEventListener("DOMContentLoaded", function(){
-  cv=$("board"); ctx=cv.getContext("2d");
-  (function loop(){ drawBoard(); requestAnimationFrame(loop); })();
+  cv=$("board"); ctx=cv.getContext("2d"); cvMain=cv;
+  (function loop(){
+    if ($("scrSpec").classList.contains("on")) drawSpec(); else drawBoard();
+    requestAnimationFrame(loop);
+  })();
   cv.addEventListener("click", boardTap);
   try{ var n=localStorage.getItem("df-name"); if (n) $("nameIn").value=n; }catch(e){}
   $("nameIn").addEventListener("change", function(){ try{ localStorage.setItem("df-name", $("nameIn").value.trim()); }catch(e){} });
@@ -1568,6 +1652,12 @@ window.addEventListener("DOMContentLoaded", function(){
   $("btnHost").onclick=function(){ startHost(false); };
   $("btnSolo").onclick=function(){ startHost(true); };
   $("btnJoin").onclick=function(){ startJoin(); };
+  $("btnSpec").onclick=function(){ startSpec(); };
+  $("btnSpecMode").onclick=function(){ specMode=true; selPlot=-1; specSig=""; if (snap) render(snap); };
+  $("btnSpecExit").onclick=function(){
+    if (role==="spec"){ teardown(); }
+    else { specMode=false; specSig=""; if (snap) render(snap); else show("scrHome"); }
+  };
   $("btnLeaveLobby").onclick=function(){
     if (role==="host") hostAction(function(){ HG.intent(myPid, {t:"leave"}); });
     else sendIntent({t:"leave"});

@@ -578,11 +578,14 @@ var SHIELD_COST=20, SHIELD_HP=40, MINT_PAY=15;
 var ARMY_CAP=30;
 /* Board geometry, logical 100x70. Enemies pour in at the top and
    descend to the castle (core) at the bottom, close to the player.
-   One winding path, 16 plots. (Vertical layout: Ryan, Dec 23.) */
+   One winding path, 17 plots — the last one sits right beside the core,
+   a final stand on the home stretch. (Vertical layout: Ryan, Dec 23;
+   core plot added Dec 25.) */
 var PATH_PTS = [[50,-4],[50,16],[24,16],[24,34],[76,34],[76,50],[50,50],[50,63]];
 var CORE_POS = { x:50, y:63 };
 var PLOTS = [[36,8],[64,8],[10,8],[90,8],[36,25],[62,25],[10,25],[88,25],
-             [38,42],[62,42],[12,42],[50,42],[26,58],[74,58],[12,58],[88,58]];
+             [38,42],[62,42],[12,42],[50,42],[26,58],[74,58],[12,58],[88,58],
+             [62,63]];
 var PATH_SEGS = [], PATH_LEN = 0;
 (function(){
   for (var i=0;i<PATH_PTS.length-1;i++){

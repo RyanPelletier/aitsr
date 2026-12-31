@@ -1,899 +1,1900 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Brains Over Braun</title>
-<style>
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { background:#0b0b14; color:#e8e4d8; font-family:'Courier New', monospace; display:flex; flex-direction:column; align-items:center; min-height:100vh; padding:8px; user-select:none; }
-  #wrap { width:100%; max-width:560px; }
-  #hud { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
-  .bar { flex:1; min-width:110px; }
-  .bar .lbl { font-size:11px; letter-spacing:1px; margin-bottom:2px; display:flex; justify-content:space-between; }
-  .track { height:12px; background:#26263a; border:2px solid #45456a; image-rendering:pixelated; }
-  .fill { height:100%; transition:width .15s; }
-  #hpfill { background:#e33e4e; }
-  #mpfill { background:#3e8ee3; }
-  #roombox { font-size:13px; text-align:center; line-height:1.5; }
-  #armor { display:flex; gap:4px; }
-  .slot { width:26px; height:26px; border:2px solid #45456a; background:#1a1a2c; display:flex; align-items:center; justify-content:center; font-size:13px; }
-  .slot.runic { border-color:#3e8ee3; color:#7db8ff; }
-  .slot.elven { border-color:#4ec94e; color:#8ff08f; }
-  .slot.glad  { border-color:#e33e4e; color:#ff9a7d; }
-  #boardwrap { position:relative; }
-  #bars { position:absolute; bottom:0; left:0; right:0; display:flex; gap:10px; padding:5px 8px; background:rgba(8,8,18,0.72); }
-  #selector { display:flex; gap:5px; margin-top:8px; }
-  .selbtn { width:52px; background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-size:17px; cursor:pointer; font-family:inherit; }
-  .selbtn:active { background:#3a3355; }
-  #dashboard { display:flex; justify-content:space-between; align-items:center; margin-top:12px; gap:8px; }
-  #statsline { font-size:12px; color:#b9b4a4; letter-spacing:1px; }
-  canvas { width:100%; display:block; background:#10101c; border:3px solid #45456a; image-rendering:pixelated; touch-action:none; }
-  #log { min-height:20px; font-size:13px; color:#ffd97d; margin:6px 2px 2px; text-align:center; }
-  #abilities { display:flex; gap:5px; margin-top:6px; flex-wrap:wrap; }
-  .ab { flex:1; min-width:96px; background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-family:inherit; font-size:11px; padding:6px 2px; cursor:pointer; text-align:center; line-height:1.45; }
-  .ab b { font-size:12px; display:block; }
-  .ab:disabled { opacity:.38; cursor:default; }
-  .ab.active { border-color:#ffd97d; background:#3a3355; }
-  .ab.targeting { border-color:#ff7dd9; background:#452a44; }
-  #controls { display:flex; justify-content:space-between; align-items:flex-start; margin-top:10px; gap:8px; }
-  #controls #log { flex:1; text-align:left; margin:0; align-self:center; }
-  #dpad { margin-top:8px; }
-  #dpad { display:grid; grid-template-columns:repeat(3,52px); grid-template-rows:repeat(3,52px); gap:4px; }
-  .dbtn { background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-size:20px; cursor:pointer; font-family:inherit; }
-  .dbtn:active { background:#3a3355; }
-  #actbtns { display:flex; flex-direction:column; gap:6px; }
-  .abtn { background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-family:inherit; font-size:13px; padding:12px 10px; cursor:pointer; min-width:86px; }
-  .abtn:active { background:#3a3355; }
-  #helpbtn { background:#1d1d33; border:2px solid #45456a; color:#ffd97d; width:34px; height:34px; font-size:16px; cursor:pointer; font-family:inherit; }
-  .overlay { position:fixed; inset:0; background:rgba(5,5,12,.88); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
-  .overlay.show { display:flex; }
-  .panel { background:#14142a; border:3px solid #45456a; max-width:520px; width:100%; max-height:88vh; overflow-y:auto; padding:18px; font-size:13px; line-height:1.65; }
-  .panel h2 { color:#ffd97d; font-size:17px; margin-bottom:8px; text-align:center; }
-  .panel h3 { color:#7db8ff; font-size:13px; margin:12px 0 4px; }
-  .panel button { background:#3a3355; border:2px solid #ffd97d; color:#fff; font-family:inherit; font-size:14px; padding:9px 22px; cursor:pointer; display:block; margin:14px auto 0; }
-  .kbd { background:#26263a; border:1px solid #45456a; padding:0 5px; }
-</style>
-</head>
-<body>
-<div id="wrap">
-  <div id="hud">
-    <div id="armor">
-      <div class="slot" id="slot-helmet" title="Helmet">🪖</div>
-      <div class="slot" id="slot-chest" title="Chest">🦺</div>
-      <div class="slot" id="slot-legs" title="Legs">👖</div>
-      <div class="slot" id="slot-arms" title="Arms">🧤</div>
-    </div>
-    <button id="helpbtn" title="Help">?</button>
-  </div>
-  <div id="boardwrap">
-  <canvas id="game" width="576" height="448"></canvas>
-  <div id="bars">
-    <div class="bar"><div class="lbl"><span>HP</span><span id="hpnum"></span></div><div class="track"><div class="fill" id="hpfill"></div></div></div>
-    <div class="bar"><div class="lbl"><span>MANA</span><span id="mpnum"></span></div><div class="track"><div class="fill" id="mpfill"></div></div></div>
-  </div>
-  </div>
-    <div id="dpad">
-      <div></div><button class="dbtn" data-dir="up">▲</button><div></div>
-      <button class="dbtn" data-dir="left">◀</button><div></div><button class="dbtn" data-dir="right">▶</button>
-      <div></div><button class="dbtn" data-dir="down">▼</button><div></div>
-    </div>
-  <div id="selector"></div>
-  <div id="controls">
-    <div id="log">Find the gold door. Clear the room, grab the chest.</div>
-    <div id="actbtns">
-      <button class="abtn" id="atkbtn">ATTACK</button>
-      <button class="abtn" id="actbtn">ACTION</button>
-      <button class="abtn" id="waitbtn">WAIT</button>
-    </div>
-  </div>
-  <div id="dashboard">
-    <div id="statsline">ROOM <b id="roomnum">1</b> &middot; TIME <b id="stattime">0</b>s &middot; SLAIN <b id="statkills">0</b><span id="statweapons"></span></div>
-    <button class="abtn" id="soundbtn" style="min-width:0; padding:8px 10px; font-size:12px;">SOUND ON</button>
-  </div>
-</div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Brains Over Braun</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0b0e1a;
+        --panel: #151a2e;
+        --panel2: #1d2440;
+        --line: #2c3557;
+        --ink: #e8ecf7;
+        --dim: #9aa5c4;
+        --hp: #e5484d;
+        --hp2: #ff8a80;
+        --mana: #3fa9f5;
+        --mana2: #8fd6ff;
+        --gold: #f2b134;
+        --good: #43d17c;
+        --bad: #ff5147;
+        --purple: #b06ee8;
+        --teal: #2fbf9a;
+        --bottom-padding: 0px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        -webkit-tap-highlight-color: transparent;
+      }
+      .px { font-family: "Press Start 2P", monospace; }
+      .wrap { max-width: 560px; margin: 0 auto; padding: 10px 12px 20px; }
 
-<div class="overlay" id="helpoverlay">
-  <div class="panel">
-    <h2>BRAINS OVER BRAUN</h2>
-    <p>Explore room by room. Every move you make is 1 moment — enemies get a move for every moment you spend. Sneak, fight, or possess your way to the gold door.</p>
-    <h3>CONTROLS</h3>
-    <p><span class="kbd">↑←↓→</span> / <span class="kbd">WASD</span> move (walking into an enemy attacks it)<br>
-    <span class="kbd">SPACE</span> attack in the direction you face<br>
-    <span class="kbd">E</span> action: open a chest next to you<br>
-    <span class="kbd">.</span> wait a moment &nbsp; <span class="kbd">1–5</span> cast abilities<br>
-    Touch: D-pad and buttons work. The mana selector cycles spells with its arrows — tap the spell name to cast it. For Teleport, tap a highlighted tile.</p>
-    <h3>ABILITIES (mana)</h3>
-    <p>1 POWER (20) — 3x sword damage for 5 moments<br>
-    2 INVISIBLE (30) — unseen for 5 moves. Attacking breaks it.<br>
-    3 TELEPORT (25) — jump to any floor within 5 squares<br>
-    4 HEAL (40) — restore 50% of your max health<br>
-    5 POSSESS (50) — control the nearest enemy for 5 moves. It can attack its own kind. Your body waits, untouched.</p>
-    <h3>ARMOR</h3>
-    <p>Chests hold mana vials (full refill) or armor: helmet, chest, legs, arms. You keep every piece you find - tap an armor slot to choose which piece is active there. Each active piece multiplies your max health by 1.2 and grants 1/4 of its set bonus:<br>
-    RUNIC - mana regen +25% per piece (full set x2)<br>
-    ELVEN - speed +25% per piece (full set: 2 moves per enemy move)<br>
-    GLADIATOR - strength +25% per piece (full set x2, stacks with Power)</p>
-    <h3>ENEMIES</h3>
-    <p>Goblins and skeletons: 3-5 HP, 1 damage. GIANTS: 4-7 HP, hit for 2, but move only every other second. SNAKELINGS: 1-2 HP, move 3 squares a second, and their bite poisons you for 1 HP per second until you cast Heal. Everything hunts you - but at low health it retreats and heals 0.5 HP per moment. Don't let them recover.</p>
-    <p><b>Every 5th room is a boss</b> - 15 HP, and bosses never retreat or heal. The DEMON teleports and sees through invisibility. The BLACK KNIGHT moves 3 squares a second, hits for 2, and poisons. The DOUPLING makes a 2 HP copy of itself every 3 seconds. The MASTER ARCHER shoots from up to 4 squares away.</p>
-    <p><b>Boss weapons:</b> Demon drops BLOOD GAUNTLETS (every kill restores 20 HP). Knight drops the BLACK SWORD (your strikes poison). Doupling drops the DUPLICATION CROWN (adds the DUPLICATE spell, 50 mana - a copy of you that fights beside you). Archer drops the BOW (Attack shoots the nearest enemy within 4 squares).</p>
-    <button id="helpclose">CLOSE</button>
-  </div>
-</div>
+      /* ---------- HUD ---------- */
+      .hud { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+      .sound-btn {
+        width: 100%; margin-top: 8px; min-height: 44px; border-radius: 8px; cursor: pointer;
+        border: 2px solid var(--line); background: var(--panel2); color: var(--ink);
+        font-family: "Press Start 2P", monospace; font-size: 10px; padding: 8px 4px;
+      }
+      .sound-btn:active { background: #2a3358; }
+      .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+      .stat { flex: 1; min-width: 84px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 6px 8px; text-align: center; }
+      .stat .k { font-size: 8px; color: var(--dim); display: block; margin-bottom: 4px; }
+      .stat .v { font-size: 12px; }
+      .fx-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; min-height: 24px; }
+      .fx-chip { font-size: 8px; padding: 5px 7px; border-radius: 4px; border: 2px solid var(--line); background: #0a0c16; color: var(--dim); }
+      .fx-chip.on-power { color: #ffd23e; border-color: #8a6d1f; }
+      .fx-chip.on-invis { color: var(--mana2); border-color: #2f6b9a; }
+      .fx-chip.on-possess { color: var(--purple); border-color: #6d3bbd; }
+      .fx-chip.on-set { color: var(--teal); border-color: #1d7a5f; }
+      .fx-chip.on-poison { color: #c6e265; border-color: #5d7a1e; }
+      .fx-chip.on-boss { color: #ffb3ab; border-color: #8a2432; }
 
-<div class="overlay" id="overoverlay">
-  <div class="panel" style="text-align:center">
-    <h2>YOU DIED</h2>
-    <p id="overstats" style="font-size:15px; line-height:1.8"></p>
-    <button id="restartbtn">TRY AGAIN</button>
-  </div>
-</div>
+      /* ---------- Board ---------- */
+      .board-wrap { position: relative; margin-top: 10px; }
+      canvas {
+        display: block; width: 100%; height: auto;
+        background: #10131f;
+        border: 2px solid var(--line); border-radius: 10px;
+        image-rendering: pixelated; image-rendering: crisp-edges;
+        touch-action: manipulation;
+      }
+      .target-banner {
+        display: none; margin-top: 8px; padding: 9px 12px; border-radius: 8px;
+        background: #241a3f; border: 2px solid var(--purple); color: #e4ccff;
+        font-size: 14px; text-align: center;
+      }
+      .target-banner.show { display: block; }
+      .target-banner.blue { background: #12283f; border-color: var(--mana); color: #cdeeff; }
+      .log { margin-top: 8px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 58px; }
+      .log .now { font-size: 15.5px; line-height: 1.35; }
+      .log .prev { font-size: 13.5px; color: var(--dim); line-height: 1.3; margin-top: 2px; }
 
+      /* ---------- Spells ---------- */
+      .sec-title { font-size: 9px; color: var(--dim); margin: 14px 2px 7px; letter-spacing: .5px; }
+      .spells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+      .spell {
+        min-height: 58px; padding: 7px 3px 6px; border-radius: 8px; cursor: pointer;
+        background: var(--panel2); border: 2px solid var(--line); color: var(--ink);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+        font-family: inherit;
+      }
+      .spell:active { transform: translateY(1px); }
+      .spell .nm { font-family: "Press Start 2P", monospace; font-size: 8px; line-height: 1.5; text-align: center; }
+      .spell .cost { font-size: 11.5px; color: var(--mana2); }
+      .spell.cant .cost { color: var(--bad); }
+      .spell.cant .nm { color: var(--dim); }
+      .spell.active { border-color: var(--gold); background: #2c2410; }
+      .spell.targeting { border-color: var(--purple); background: #241a3f; }
+      .spell .dur { font-size: 11px; color: var(--gold); min-height: 13px; }
+
+      /* ---------- Controls ---------- */
+      .controls { display: flex; gap: 14px; margin-top: 6px; align-items: stretch; justify-content: space-between; }
+      .dpad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(3, 58px); gap: 5px; }
+      .dbtn {
+        border-radius: 10px; border: 2px solid var(--line); background: var(--panel2); color: var(--ink);
+        font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        min-height: 44px; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+      }
+      .dbtn:active { background: #2a3358; }
+      .dbtn.blank { background: transparent; border-color: transparent; pointer-events: none; }
+      .actions { flex: 1; display: flex; flex-direction: column; gap: 8px; max-width: 210px; }
+      .abtn {
+        flex: 1; min-height: 56px; border-radius: 10px; cursor: pointer; font-family: "Press Start 2P", monospace;
+        font-size: 12px; border: 2px solid var(--line); background: var(--panel2); color: var(--ink);
+        display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px;
+      }
+      .abtn:active { transform: translateY(1px); }
+      .abtn.attack { background: #4a1620; border-color: #8a2432; color: #ffd9d5; }
+      .abtn.attack:active { background: #5f1c29; }
+      .abtn.small { font-size: 9px; min-height: 46px; }
+
+      /* ---------- Mana action selector ---------- */
+      .selector { display: flex; gap: 5px; min-height: 58px; }
+      .sel-arrow {
+        width: 42px; min-height: 44px; border-radius: 10px; cursor: pointer;
+        border: 2px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 15px;
+      }
+      .sel-arrow:active { background: #2a3358; }
+      .sel-main {
+        flex: 1; border-radius: 10px; cursor: pointer; padding: 6px 2px;
+        border: 2px solid var(--line); background: var(--panel2); color: var(--ink);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-family: inherit;
+      }
+      .sel-main:active { transform: translateY(1px); }
+      .sel-name { font-size: 9px; line-height: 1.4; }
+      .sel-cost { font-size: 11.5px; color: var(--mana2); }
+      .sel-dur { font-size: 10px; color: var(--gold); min-height: 12px; }
+      .selector.cant .sel-cost { color: var(--bad); }
+      .selector.cant .sel-name { color: var(--dim); }
+      .selector.active .sel-main { border-color: var(--gold); background: #2c2410; }
+      .selector.targeting .sel-main { border-color: var(--purple); background: #241a3f; }
+
+      /* ---------- Armor ---------- */
+      .armor { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+      .armor-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+      .armor-row + .armor-row { border-top: 1px dashed var(--line); }
+      .armor-name { font-size: 9px; width: 86px; line-height: 1.6; }
+      .armor-name.runic { color: var(--mana2); }
+      .armor-name.elven { color: var(--teal); }
+      .armor-name.gladiator { color: #ffb37a; }
+      .slots { display: flex; gap: 5px; }
+      .slot {
+        width: 30px; height: 30px; border-radius: 5px; border: 2px solid var(--line); background: #0a0c16;
+        display: flex; align-items: center; justify-content: center; font-size: 10px; color: #4a547a;
+        font-family: "Press Start 2P", monospace;
+      }
+      .slot.owned.runic { background: #173a55; border-color: var(--mana); color: #cdeeff; }
+      .slot.owned.elven { background: #0f3d31; border-color: var(--teal); color: #c9f5e9; }
+      .slot.owned.gladiator { background: #4a2a12; border-color: #e07f2e; color: #ffe3c2; }
+      .armor-bonus { font-size: 12.5px; color: var(--dim); flex: 1; text-align: right; line-height: 1.3; }
+      .armor-bonus.on { color: var(--good); }
+      /* equip chooser: one row per slot, tap a piece to make it active */
+      .equip-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
+      .equip-row + .equip-row { border-top: 1px dashed var(--line); }
+      .equip-label { font-size: 9px; width: 62px; line-height: 1.6; color: var(--dim); }
+      .opt {
+        min-height: 36px; padding: 6px 10px; border-radius: 6px; cursor: pointer;
+        border: 2px solid var(--line); background: #0a0c16; color: var(--dim);
+        font-family: "Press Start 2P", monospace; font-size: 8px;
+      }
+      .opt:active { transform: translateY(1px); }
+      .opt.active.runic { background: #173a55; border-color: var(--mana); color: #cdeeff; }
+      .opt.active.elven { background: #0f3d31; border-color: var(--teal); color: #c9f5e9; }
+      .opt.active.gladiator { background: #4a2a12; border-color: #e07f2e; color: #ffe3c2; }
+      .opt.active.weapon { background: #3a2c10; border-color: var(--gold); color: #ffe9b0; }
+      .opt.locked { opacity: .5; cursor: default; }
+      .weapon-desc { font-size: 12.5px; color: var(--dim); line-height: 1.45; padding: 6px 0 2px; }
+      .weapon-desc b { color: var(--ink); }
+      .equip-none { font-size: 12.5px; color: #4a547a; }
+      .set-summary { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+      .set-summary + .set-summary { border-top: 1px dashed var(--line); }
+
+      .top-btns { display: flex; gap: 8px; margin-top: 12px; }
+      .top-btns button {
+        flex: 1; min-height: 46px; border-radius: 8px; border: 2px solid var(--line); cursor: pointer;
+        background: var(--panel); color: var(--ink); font-family: "Press Start 2P", monospace; font-size: 10px; padding: 8px 4px;
+      }
+      .top-btns button:active { background: var(--panel2); }
+
+      /* ---------- Overlays ---------- */
+      .overlay {
+        position: fixed; inset: 0; background: rgba(4, 6, 14, .82); z-index: 20;
+        display: none; align-items: center; justify-content: center; padding: 16px;
+      }
+      .overlay.show { display: flex; }
+      .sheet {
+        background: var(--panel); border: 2px solid var(--line); border-radius: 12px;
+        max-width: 480px; width: 100%; max-height: 86vh; overflow-y: auto; padding: 20px;
+      }
+      .sheet h2 { font-family: "Press Start 2P", monospace; font-size: 15px; margin: 0 0 14px; line-height: 1.6; }
+      .sheet h3 { font-family: "Press Start 2P", monospace; font-size: 10px; margin: 18px 0 8px; color: var(--gold); line-height: 1.6; }
+      .sheet p, .sheet li { font-size: 15px; line-height: 1.5; }
+      .sheet ul { margin: 6px 0; padding-left: 20px; }
+      .sheet .big-btn {
+        width: 100%; min-height: 52px; margin-top: 16px; border-radius: 10px; cursor: pointer;
+        background: #4a1620; border: 2px solid #8a2432; color: #ffd9d5;
+        font-family: "Press Start 2P", monospace; font-size: 12px;
+      }
+      .sheet .big-btn.green { background: #123d24; border-color: #1d7a45; color: #c9f5da; }
+      .kbd { background: #0a0c16; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 13px; }
+      .final-stats { display: flex; gap: 8px; margin: 12px 0 4px; }
+      @media (max-width: 400px) {
+        .dpad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); }
+        .spell .nm { font-size: 7px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <!-- Board — HP and mana bars are built into the bottom of the room visual itself -->
+      <div class="board-wrap">
+        <canvas id="board" width="624" height="568" aria-label="Game board"></canvas>
+      </div>
+      <div class="fx-row" id="fxRow"></div>
+      <div class="target-banner" id="targetBanner"></div>
+
+      <!-- Controls — directly under the board so the room stays in view while moving and attacking -->
+      <div class="sec-title px">CONTROLS</div>
+      <div class="controls">
+        <div class="dpad">
+          <span class="dbtn blank"></span>
+          <button class="dbtn" data-dx="0" data-dy="-1" aria-label="Move up">▲</button>
+          <span class="dbtn blank"></span>
+          <button class="dbtn" data-dx="-1" data-dy="0" aria-label="Move left">◀</button>
+          <button class="dbtn" id="waitBtn" aria-label="Wait one second">•</button>
+          <button class="dbtn" data-dx="1" data-dy="0" aria-label="Move right">▶</button>
+          <span class="dbtn blank"></span>
+          <button class="dbtn" data-dx="0" data-dy="1" aria-label="Move down">▼</button>
+          <span class="dbtn blank"></span>
+        </div>
+        <div class="actions">
+          <button class="abtn attack" id="attackBtn">ATTACK</button>
+          <div class="selector" id="manaSelector">
+            <button class="sel-arrow" id="selUp" aria-label="Previous mana action">▲</button>
+            <button class="sel-main" id="selCast" aria-label="Cast selected mana action">
+              <span class="sel-name px" id="selName">POWER</span>
+              <span class="sel-cost" id="selCost">20 MP</span>
+              <span class="sel-dur" id="selDur"></span>
+            </button>
+            <button class="sel-arrow" id="selDown" aria-label="Next mana action">▼</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spells -->
+      <div class="sec-title px">MANA SPELLS</div>
+      <div class="spells" id="spells">
+        <button class="spell" data-spell="power"><span class="nm">POWER</span><span class="cost">20 MP</span><span class="dur"></span></button>
+        <button class="spell" data-spell="invis"><span class="nm">INVIS</span><span class="cost">25 MP</span><span class="dur"></span></button>
+        <button class="spell" data-spell="teleport"><span class="nm">TELE&shy;PORT</span><span class="cost">30 MP</span><span class="dur"></span></button>
+        <button class="spell" data-spell="heal"><span class="nm">HEAL</span><span class="cost">40 MP</span><span class="dur"></span></button>
+        <button class="spell" data-spell="possess"><span class="nm">POS&shy;SESS</span><span class="cost">50 MP</span><span class="dur"></span></button>
+        <button class="spell" data-spell="duplicate"><span class="nm">DUPLI&shy;CATE</span><span class="cost">50 MP</span><span class="dur"></span></button>
+      </div>
+
+      <!-- Commentary — swapped to where the controls were, below the spells -->
+      <div class="log" aria-live="polite">
+        <div class="now" id="logNow"></div>
+        <div class="prev" id="logPrev"></div>
+      </div>
+
+      <!-- Armor -->
+      <div class="sec-title px">ARMOR</div>
+      <div class="armor" id="armorPanel"></div>
+
+      <!-- Weapon — won from bosses, tap to equip -->
+      <div class="sec-title px">WEAPON</div>
+      <div class="armor" id="weaponPanel"></div>
+
+      <!-- Running stats — grouped together at the bottom of the screen, below the armor -->
+      <div class="sec-title px">RUNNING STATS</div>
+      <div class="hud">
+        <div class="stats">
+          <div class="stat"><span class="k px">ROOM</span><span class="v px" id="statRoom">1</span></div>
+          <div class="stat"><span class="k px">TIME</span><span class="v px" id="statTime">0s</span></div>
+          <div class="stat"><span class="k px">SLAIN</span><span class="v px" id="statKills">0</span></div>
+          <div class="stat"><span class="k px">SWORD</span><span class="v px" id="statStr">×1</span></div>
+        </div>
+        <button class="sound-btn" id="soundBtn">SOUND: ON</button>
+      </div>
+
+      <div class="top-btns">
+        <button id="helpBtn">? HOW TO PLAY</button>
+        <button id="restartBtn">NEW GAME</button>
+      </div>
+    </div>
+
+    <!-- Help overlay -->
+    <div class="overlay" id="helpOverlay">
+      <div class="sheet">
+        <h2>BRAINS OVER BRAUN</h2>
+        <p>Clear room after room. Each room has <b>1 chest</b>, up to <b>3 enemies</b>, the door you came in, and a glowing <b>exit door</b>. Step onto the exit to descend.</p>
+        <h3>TIME = CHOICES</h3>
+        <p>Every choice costs <b>1 second</b> — moving 1 square, swinging your sword, waiting, opening a chest, or casting a spell. There are no free actions: a swing that misses and a step into a wall still spend the second, and every guard gets that same second to move, attack, retreat, or heal. Move 3 squares, they move 3. Plan like a puzzle, fight like an RPG. The center pad button (•) waits 1 second.</p>
+        <ul>
+          <li><b>Move · Attack · Action</b> — each costs 1 second.</li>
+          <li><b>Each spell cast</b> = 1 second.</li>
+          <li><b>Each active armor piece</b> = max HP ×1.2.</li>
+        </ul>
+        <p>Walking into an enemy attacks it. Walking into a chest opens it. Your sword deals <b>1 HP</b> before bonuses; guards have <b>3–5 HP</b> and hit you for <b>1 HP</b>. Giants and snakelings play by different rules — see ENEMIES below.</p>
+        <h3>MANA SPELLS</h3>
+        <p>The selector beside ATTACK cycles all five spells with its ▲ ▼ arrows — tap the spell name in the middle to cast. The spell buttons work too.</p>
+        <ul>
+          <li><b>Power</b> — 20 MP: sword hits 3× for 5 moves.</li>
+          <li><b>Invisibility</b> — 25 MP: unseen for 5 moves. Guards wander blind. Attacking breaks it.</li>
+          <li><b>Teleport</b> — 30 MP: tap the spell, then tap any open square within 5.</li>
+          <li><b>Heal</b> — 40 MP: restore 50% of your max HP. Also the only cure for snakeling poison.</li>
+          <li><b>Possess</b> — 50 MP: tap the spell, then tap a guard. You drive its body for 5 moves — guards attack the possessed body, not yours.</li>
+          <li><b>Duplicate</b> — 50 MP: only with the <b>Duplication Crown</b> equipped (won from the Doupling). A second you steps out and fights beside you until it falls.</li>
+        </ul>
+        <p>Mana regens <b>+2 per second</b>. Chests hold mana vials (full refill) or armor.</p>
+        <h3>ARMOR — CHOOSE YOUR ACTIVE PIECES</h3>
+        <ul>
+          <li>Chests drop <b>one piece at a time</b>, and you can own several pieces for the same slot — a Runic helm <i>and</i> an Elven helm, say. Only <b>one piece per slot is active</b>: tap a piece in the ARMOR panel to make it active. Switching is free; it's a decision, not a move.</li>
+          <li>Every <b>active</b> piece (helm, chest, legs, arms): max HP ×1.2. Inactive spares give nothing until you switch to them.</li>
+          <li>Each active piece also grants <b>+25% of its set's power</b>, so you can mix sets to build the character you want:
+            <br>· <b>Runic:</b> +25% mana regen per piece — 1 piece regens 2.5/s, full set 4/s (2×).
+            <br>· <b>Elven:</b> +25% speed per piece — an Elven helm alone is +25% speed, helm + gauntlets +50%, full set 2× movement (banked speed makes some moves free).
+            <br>· <b>Gladiator:</b> +25% strength per piece — full set 2× (stacks with Power).</li>
+        </ul>
+        <h3>ENEMIES</h3>
+        <p>Enemies seek and destroy — they path straight to you. But they're not suicidal: badly wounded enemies <b>retreat and heal 0.5 HP per second</b>, then come back. Don't let them recover.</p>
+        <ul>
+          <li><b>Guard</b> — 3–5 HP, moves 1 square per second, hits for 1 HP.</li>
+          <li><b>Giant</b> — 4–7 HP, slow: 1 move per 2 seconds — but a heavy hitter: <b>2 HP</b> per slam. Big, orange, and hard to miss. Use its slowness.</li>
+          <li><b>Snakeling</b> — 1–2 HP, fast: <b>3 moves per second</b>. Its bite <b>poisons</b> you: −1 HP every second until you cast <b>Heal</b>. Kill it before it reaches you, or keep 40 MP in reserve.</li>
+        </ul>
+        <h3>BOSSES — EVERY 5TH ROOM</h3>
+        <p>Rooms 5, 10, 15, 20… hold a single boss instead of guards: <b>15 HP</b>, and bosses <b>never retreat or regain health</b>. They cycle in order:</p>
+        <ul>
+          <li><b>Master Archer</b> — shoots you from up to <b>4 squares away</b> instead of closing in.</li>
+          <li><b>Black Knight</b> — moves <b>3 squares a second</b> like a snakeling, slams for <b>2 HP</b> like a giant, and its blade <b>poisons</b>.</li>
+          <li><b>The Doupling</b> — splits off a <b>2 HP copy every 3 seconds</b> (up to 4 at once). Kill the prime to stop the copies coming.</li>
+          <li><b>Demon</b> — <b>teleports</b> in close every few seconds and <b>sees you even while invisible</b>.</li>
+        </ul>
+        <h3>WEAPONS — BOSS SPOILS</h3>
+        <p>Each boss drops its weapon, auto-equipped. Switch anytime in the WEAPON panel — switching is a decision, not a move.</p>
+        <ul>
+          <li><b>Bow</b> (Archer) — ATTACK strikes the nearest enemy within 4 squares with a clear line.</li>
+          <li><b>Black Sword</b> (Knight) — melee hits poison enemies for −1 HP per second until they fall.</li>
+          <li><b>Duplication Crown</b> (Doupling) — unlocks the Duplicate spell (50 MP) while equipped.</li>
+          <li><b>Blood Gauntlets</b> (Demon) — every kill restores 20 HP.</li>
+        </ul>
+        <h3>KEYS</h3>
+        <p><span class="kbd">←↑↓→</span> / <span class="kbd">WASD</span> move · <span class="kbd">Space</span> attack · <span class="kbd">1–6</span> spells · <span class="kbd">.</span> wait</p>
+        <button class="big-btn green" id="helpClose">GOT IT</button>
+      </div>
+    </div>
+
+    <!-- Game over overlay -->
+    <div class="overlay" id="overOverlay">
+      <div class="sheet">
+        <h2>YOU FELL IN ROOM <span id="overRoom">1</span></h2>
+        <p>The dungeon keeps your sword. The mana, as always, finds a new hand.</p>
+        <div class="final-stats">
+          <div class="stat"><span class="k px">ROOMS</span><span class="v px" id="overRooms">0</span></div>
+          <div class="stat"><span class="k px">SLAIN</span><span class="v px" id="overKills">0</span></div>
+          <div class="stat"><span class="k px">TIME</span><span class="v px" id="overTime">0s</span></div>
+        </div>
+        <button class="big-btn" id="againBtn">TRY AGAIN</button>
+      </div>
+    </div>
+
+    <script>
+    "use strict";
+    /* ================= Constants ================= */
+    var COLS = 13, ROWS = 11, TILE = 48, SPR = 12, SCALE = 4;
+    var HDR = 40; // vitals band (HP + mana) built into the bottom of the room visual
+    var MAXMANA = 100;
+    var SPELL_ORDER = ["power", "invis", "teleport", "heal", "possess", "duplicate"];
+    var SEL_NAMES = { power: "POWER", invis: "INVIS", teleport: "TELEPORT", heal: "HEAL", possess: "POSSESS", duplicate: "DUPLICATE" };
+    var SPELLS = {
+      power:    { cost: 20, dur: 5 },
+      invis:    { cost: 25, dur: 5 },
+      teleport: { cost: 30, range: 5 },
+      heal:     { cost: 40 },
+      possess:  { cost: 50, dur: 5 },
+      duplicate:{ cost: 50 }
+    };
+    var SETS = ["runic", "elven", "gladiator"];
+    var SET_NAMES = { runic: "RUNIC", elven: "ELVEN", gladiator: "GLADIATOR" };
+    var SET_BONUS = {
+      runic: "2× mana regen",
+      elven: "2× movement",
+      gladiator: "2× strength"
+    };
+    // Each EQUIPPED piece grants +25% of its set's power (the user's example:
+    // Elven helm = +25% speed, helm + gauntlets = +50%, full set of 4 = the full 2×).
+    var PIECE_BONUS = 0.25;
+    var ENEMY_NAMES = { guard: "guard", giant: "giant", snakeling: "snakeling", demon: "demon", knight: "black knight", doupling: "Doupling", archer: "master archer", copy: "duplicate" };
+    function capName(e) { var n = ENEMY_NAMES[e.type] || "guard"; return n.charAt(0).toUpperCase() + n.slice(1); }
+    /* ================= Bosses & weapons =================
+       Every 5th room holds one boss (15 HP, never retreats, never regains
+       health). Bosses cycle Archer → Knight → Doupling → Demon, and each
+       drops its weapon on death. One weapon is equipped at a time. */
+    var BOSS_ORDER = ["archer", "knight", "doupling", "demon"];
+    var BOSS_NAMES = { archer: "The Master Archer", knight: "The Black Knight", doupling: "The Doupling", demon: "The Demon" };
+    var BOSS_WEAPON = { archer: "bow", knight: "blacksword", doupling: "crown", demon: "gauntlets" };
+    var WEAPON_ORDER = ["sword", "bow", "blacksword", "crown", "gauntlets"];
+    var WEAPONS = {
+      sword:      { short: "SWORD", name: "SWORD", desc: "Your trusty blade. Melee hits for your strength." },
+      bow:        { short: "BOW", name: "BOW", boss: "archer", desc: "ATTACK strikes the nearest enemy within 4 squares with a clear line of sight." },
+      blacksword: { short: "BLACK SWORD", name: "BLACK SWORD", boss: "knight", desc: "Melee hits poison enemies: −1 HP every second until they fall." },
+      crown:      { short: "CROWN", name: "DUPLICATION CROWN", boss: "doupling", desc: "While equipped, the DUPLICATE spell (50 MP) is yours to cast." },
+      gauntlets:  { short: "GAUNTLETS", name: "BLOOD GAUNTLETS", boss: "demon", desc: "Every kill restores 20 HP." }
+    };
+    function fmtNum(n) { return String(Math.round(n * 100) / 100); }
+    var SLOTS = ["helm", "chest", "legs", "arms"];
+    var SLOT_LETTER = { helm: "H", chest: "C", legs: "L", arms: "A" };
+    var SLOT_NAME = { helm: "Helm", chest: "Chestplate", legs: "Leggings", arms: "Gauntlets" };
+
+    /* ================= Sprites (12×12 pixel maps) ================= */
+    var PLAYER_MAP = [
+      "............",
+      "...HHHHHH...",
+      "..HHHHHHHH..",
+      "..HSSSSSSH..",
+      "..HSESSESH..",
+      "...SSSSSS...",
+      "..TTTTTTTTG.",
+      ".DTTTTTTTTW.",
+      ".DTTBBBBTTW.",
+      "....TTTT....",
+      "...LL..LL...",
+      "..PPP..PPP.."
+    ];
+    var PLAYER_PAL = { H:"#2fbf9a", D:"#1d7a5f", S:"#f0c297", E:"#1c1f26", T:"#4666c8", B:"#7a4a21", L:"#2e3448", P:"#191d28", G:"#f2b134", W:"#e8eef7" };
+
+    var ENEMY_MAP = [
+      "............",
+      "..G......G..",
+      "..GG....GG..",
+      "...GGGGGG...",
+      "..GGGGGGGG..",
+      "..GRRGGRRG..",
+      "...GGGGGG...",
+      "..TTTTTTTT..",
+      ".GTTBBBBTTG.",
+      ".GTTTTTTTTG.",
+      "...LL..LL...",
+      "..DDD..DDD.."
+    ];
+    var ENEMY_PAL  = { G:"#5dbb45", D:"#2f6b23", R:"#ff5147", T:"#7a5230", B:"#43302a", L:"#37402a" };
+    var GIANT_PAL  = { G:"#e08a3c", D:"#8a4f1a", R:"#ffe14d", T:"#5a4632", B:"#33241a", L:"#4a3423" };
+    var HOST_PAL   = { G:"#b06ee8", D:"#6d3bbd", R:"#ffe14d", T:"#4a3566", B:"#2c2140", L:"#33254d" };
+    var DEMON_PAL    = { G:"#c22e3e", D:"#5e1220", R:"#ffd23e", T:"#3a1030", B:"#240a1c", L:"#2c0f16" };
+    var KNIGHT_PAL   = { G:"#26272f", D:"#0b0c10", R:"#ff5147", T:"#17181f", B:"#101116", L:"#0a0b0f" };
+    var DOUPLING_PAL = { G:"#39c2d7", D:"#1d6f7f", R:"#e8ecf7", T:"#2b4a5e", B:"#1d3342", L:"#274b57" };
+    var ARCHER_PAL   = { H:"#4a7c2f", D:"#33571f", S:"#f0c297", E:"#1c1f26", T:"#5a4632", B:"#7a4a21", L:"#37402a", P:"#191d28", G:"#c0c6d4", W:"#9c6b30" };
+    var DUP_PAL      = { H:"#7fd4ff", D:"#3fa9f5", S:"#dff3ff", E:"#0d2036", T:"#3a6ea8", B:"#274b73", L:"#2c4a73", P:"#16283f", G:"#ffe14d", W:"#cfe9ff" };
+
+    var SNAKE_MAP = [
+      "............",
+      "............",
+      "............",
+      "............",
+      ".........GG.",
+      ".........GRG",
+      ".........GGG",
+      "........GG..",
+      "..GGGGGGG...",
+      ".GGGGGGGGG..",
+      "..GGGGGGGG..",
+      "............"
+    ];
+    var SNAKE_PAL = { G:"#9ed13f", D:"#5d7a1e", R:"#ff5147" };
+
+    var CHEST_MAP = [
+      "............",
+      "............",
+      "..WWWWWWWW..",
+      ".WWWWWWWWWW.",
+      ".WGGGGGGGGW.",
+      ".WWWWWWWWWW.",
+      ".WWWWLLWWWW.",
+      ".WWWWLLWWWW.",
+      ".WWWWWWWWWW.",
+      ".WDDDDDDDDW.",
+      "..WWWWWWWW..",
+      "............"
+    ];
+    var CHEST_OPEN_MAP = [
+      ".WWWWWWWWWW.",
+      ".WDDDDDDDDW.",
+      "..WWWWWWWW..",
+      "............",
+      "..WWWWWWWW..",
+      ".WWWWWWWWWW.",
+      ".WWWWLLWWWW.",
+      ".WWWWLLWWWW.",
+      ".WWWWWWWWWW.",
+      ".WDDDDDDDDW.",
+      "..WWWWWWWW..",
+      "............"
+    ];
+    var CHEST_PAL = { W:"#9c6b30", D:"#5f3d17", G:"#f2b134", L:"#ffe14d" };
+
+    /* ================= State ================= */
+    var S = null;
+    var soundOn = true;
+    var selIndex = 0;
+    var audioCtx = null;
+
+    // Armor is an INVENTORY plus one ACTIVE (equipped) piece per slot.
+    // You can own a Runic helm and an Elven helm at once — only the active
+    // one counts. Tap a piece in the ARMOR panel to make it active.
+    function freshInventory() {
+      var inv = {};
+      SLOTS.forEach(function (sl) { inv[sl] = []; });
+      return inv;
+    }
+    function freshEquipped() {
+      var eq = {};
+      SLOTS.forEach(function (sl) { eq[sl] = null; });
+      return eq;
+    }
+    function newState() {
+      return {
+        room: 0, moments: 0, kills: 0, over: false,
+        px: 1, py: 5, facing: 1, hp: 10, mana: MAXMANA,
+        inventory: freshInventory(),
+        equipped: freshEquipped(),
+        fx: { power: 0, invis: 0, possess: 0 },
+        host: null, speedCredit: 0, poisoned: false,
+        weapon: "sword", weaponsOwned: ["sword"], dup: null,
+        walls: new Set(), enemies: [], chest: null,
+        entrance: { x: 0, y: 5 }, exit: { x: COLS - 1, y: 5 },
+        targeting: null, flashUntil: 0
+      };
+    }
+    function hasPiece(set, slot) { return S.inventory[slot].indexOf(set) !== -1; }
+    function hasWeapon(id) { return S.weaponsOwned.indexOf(id) !== -1; }
+    function equippedCount(set) {
+      var n = 0;
+      SLOTS.forEach(function (sl) { if (S.equipped[sl] === set) n++; });
+      return n;
+    }
+    function equippedTotal() {
+      var n = 0;
+      SLOTS.forEach(function (sl) { if (S.equipped[sl]) n++; });
+      return n;
+    }
+    function maxHP() { return Math.round(10 * Math.pow(1.2, equippedTotal())); }
+    function setComplete(set) { return equippedCount(set) === 4; }
+    function strength() {
+      var m = 1 + PIECE_BONUS * equippedCount("gladiator");
+      if (S.fx.power > 0) m *= 3;
+      return m;
+    }
+    function manaRegen() { return 2 * (1 + PIECE_BONUS * equippedCount("runic")); }
+    function speedBonus() { return PIECE_BONUS * equippedCount("elven"); }
+    function setBonusText(set) {
+      var n = equippedCount(set);
+      if (set === "runic") return "mana regen " + fmtNum(manaRegen()) + "/s";
+      if (set === "elven") return "speed +" + Math.round(speedBonus() * 100) + "%";
+      return "strength ×" + fmtNum(1 + PIECE_BONUS * n);
+    }
+    function key(x, y) { return x + "," + y; }
+    function isWall(x, y) { return S.walls.has(key(x, y)); }
+    function inBounds(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
+    function enemyAt(x, y) {
+      for (var i = 0; i < S.enemies.length; i++) if (S.enemies[i].x === x && S.enemies[i].y === y) return S.enemies[i];
+      return null;
+    }
+    function manhattan(ax, ay, bx, by) { return Math.abs(ax - bx) + Math.abs(ay - by); }
+    function randInt(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+
+    /* ================= Sound (tiny 8-bit bleeps) ================= */
+    function beep(freq, dur, type, vol, slideTo) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type || "square";
+        o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+        g.gain.setValueAtTime(vol || 0.05, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch (e) { /* audio unavailable — stay silent */ }
+    }
+    var SFX = {
+      swing: function () { beep(320, 0.07, "square", 0.04, 140); },
+      hit:   function () { beep(180, 0.1, "square", 0.06, 70); },
+      hurt:  function () { beep(120, 0.16, "sawtooth", 0.06, 55); },
+      kill:  function () { beep(500, 0.22, "square", 0.05, 60); },
+      chest: function () { beep(520, 0.09, "square", 0.05); setTimeout(function(){ beep(780, 0.12, "square", 0.05); }, 80); },
+      spell: function () { beep(240, 0.2, "sine", 0.07, 880); },
+      door:  function () { beep(140, 0.25, "triangle", 0.07, 320); },
+      bump:  function () { beep(90, 0.05, "square", 0.03); },
+      error: function () { beep(110, 0.12, "square", 0.05, 90); }
+    };
+</script>
 <script>
-'use strict';
-// ---------- basics ----------
-const COLS = 18, ROWS = 14, TILE = 32;
-const cv = document.getElementById('game'), ctx = cv.getContext('2d');
-const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
-const rand = (a,b)=>a+Math.floor(Math.random()*(b-a+1));
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const manh=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+    "use strict";
+    /* ================= Room generation ================= */
+    function genRoom() {
+      var tries, walls, spawnRow, exitRow, ok;
+      for (tries = 0; tries < 200; tries++) {
+        walls = new Set();
+        var x, y;
+        for (x = 0; x < COLS; x++) { walls.add(key(x, 0)); walls.add(key(x, ROWS - 1)); }
+        for (y = 0; y < ROWS; y++) { walls.add(key(0, y)); walls.add(key(COLS - 1, y)); }
+        spawnRow = randInt(1, ROWS - 2);
+        exitRow = randInt(1, ROWS - 2);
+        walls.delete(key(0, spawnRow));
+        walls.delete(key(COLS - 1, exitRow));
+        // scattered interior pillars / short walls
+        var pillars = randInt(8, 13);
+        for (var i = 0; i < pillars; i++) {
+          var wx = randInt(2, COLS - 3), wy = randInt(1, ROWS - 2);
+          if (wx <= 2 && Math.abs(wy - spawnRow) <= 1) continue;
+          if (wx === COLS - 2 && wy === exitRow) continue;
+          walls.add(key(wx, wy));
+          if (Math.random() < 0.35) { // extend into a 2-long wall
+            var ex = wx + (Math.random() < 0.5 ? 1 : 0), ey = wy + (ex === wx ? 1 : 0);
+            if (ex < COLS - 1 && ey < ROWS - 1 && !(ex <= 2 && Math.abs(ey - spawnRow) <= 1) && !(ex === COLS - 2 && ey === exitRow)) walls.add(key(ex, ey));
+          }
+        }
+        // connectivity: every open tile reachable from spawn
+        ok = true;
+        var seen = bfsSeen(walls, 1, spawnRow);
+        for (var k of walls) { /* no-op */ }
+        for (x = 0; x < COLS && ok; x++) for (y = 0; y < ROWS && ok; y++) {
+          if (!walls.has(key(x, y)) && !seen.has(key(x, y))) ok = false;
+        }
+        if (ok) break;
+      }
+      S.walls = walls;
+      S.entrance = { x: 0, y: spawnRow };
+      S.exit = { x: COLS - 1, y: exitRow };
+      S.px = 1; S.py = spawnRow; S.facing = 1;
 
-// ---------- audio (tiny 8-bit blips) ----------
-let AC=null, SOUND_ON=true;
-function beep(f,d,type='square',v=0.05){
-  if(!SOUND_ON) return;
-  try{
-    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
-    const o=AC.createOscillator(), g=AC.createGain();
-    o.type=type; o.frequency.value=f; g.gain.value=v;
-    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime+d);
-    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+d);
-  }catch(e){}
-}
-const sfx = {
-  hit(){ beep(220,0.08); }, hurt(){ beep(110,0.15,'sawtooth',0.07); },
-  kill(){ beep(520,0.07); setTimeout(()=>beep(760,0.1),60); },
-  chest(){ beep(660,0.08); setTimeout(()=>beep(880,0.12),70); },
-  door(){ beep(392,0.1); setTimeout(()=>beep(523,0.14),90); },
-  cast(){ beep(840,0.09,'triangle',0.06); }, deny(){ beep(140,0.1,'sawtooth',0.05); },
-  step(){ beep(180,0.03,'square',0.02); }
-};
+      // chest: free floor, a few squares from spawn
+      var spot = null, guard = 0;
+      while (!spot && guard++ < 300) {
+        var cx = randInt(2, COLS - 2), cy = randInt(1, ROWS - 2);
+        if (isWall(cx, cy)) continue;
+        if (manhattan(cx, cy, S.px, S.py) < 4) continue;
+        if (cx === COLS - 2 && cy === exitRow) continue;
+        spot = { x: cx, y: cy, opened: false };
+      }
+      S.chest = spot;
 
-// ---------- sprites (12x12 pixel maps) ----------
-const PAL = { '.':null, K:'#14141f', W:'#f2f2f2', S:'#f0c08a', T:'#2ec4b6', D:'#1d7a72',
-  B:'#5b8dd9', G:'#57cc4e', d:'#2e7d2e', R:'#e33e4e', O:'#f08c2e', Y:'#ffd23e',
-  P:'#b06ee8', V:'#6a4ec9', E:'#2b2b3d', C:'#8a5a2b', c:'#c98d4b', M:'#9aa3b2' };
-const SPRITES = {
-  player: [
-    "............","....TTTT....","...TTTTTT...","...TSSSST...","...SSSSSS...",
-    "...TTTTTT...","..TTTTTTTT..","..T.TTTT.T..","...TTTTTT...","....D..D....",
-    "...DD...DD..","...KK...KK.."],
-  playerPower: [
-    "............","....TTTT....","...TTTTTT...","...TSSSST...","...SSSSSS...",
-    "...TTTTTT...","..TTTTTTTO..","..T.TTTTO...","...TTTTTT...","....D..D....",
-    "...DD...DD..","...KK...KK.."],
-  goblin: [
-    "............","...G....G...","....GGGG....","...GGGGGG...","..GGRRGGGG..",
-    "...GGGGGG...","....GGGG....","...dddddd...","..d.dddd.d..","...d....d...",
-    "...d....d...","..KK....KK.."],
-  skeleton: [
-    "............","...WWWWWW...","..WWWWWWWW..","..WKWWKWW...","..WWWWWWWW..",
-    "...W.WW.W...","....WWWW....","...EEEEEE...","..E.EEEE.E..","....E..E....",
-    "...E....E...","..KK....KK.."],
-  giant: [
-    "............","..OOOOOOOO..",".OOOOOOOOOO.",".OWKOOOOKWO.",".OOOOOOOOOO.",
-    "..OOYYYYOO..","...OOOOOO...","..CCCCCCCC..",".CCCCCCCCCC.",".C.CCCCCc.C.",
-    "...CC..CC...","...KK...KK.."],
-  snakeling: [
-    "............","............","...PPPPP....","..PPPPPPP...","..PYPPPYP...",
-    "..PPPPPP....",".PP..PPPP...",".PP....PP...","..PP..PP....","...PPPP.....",
-    "............","............"],
-  demon: [
-    "Y..........Y","YY........YY",".RRRRRRRRRR.",".RKRRRRRRKR.",".RRRRRRRRRR.",
-    "..RRYYYYRR..","...RRRRRR...","..KRRRRRRK..",".KKRRRRRRKK.",".K.KRKKRK.K.",
-    "....R..R....","...KK..KK..."],
-  knight: [
-    ".....RR.....","....KKKK....","...KKKKKK...","...KWWWWK...","...KKKKKK...",
-    "....KKKK....","..KKKKKKKK..",".KKKKKKKKKK.",".K.KKKKKK.K.","...KKKKKK...",
-    "...KK..KK...","...KK..KK..."],
-  doupling: [
-    "............","..VV....VV..",".VVVV..VVVV.",".VKV....VKV.",".VVVV..VVVV.",
-    "...VVVVVV...","..VVVVVVVV..","..VVVVVVVV..","...V....V...","...V....V...",
-    "..VV....VV..","............"],
-  archer: [
-    "....GGGG....","...GGGGGG...","...GSSSSG...","...GSSSSG...","....GGGG....",
-    "..BBBBBB.B..",".BBBBBBB..B.",".B.BBBBB...B","...BBBB....B","...BB.BB....",
-    "...B...B....","..BB...BB..."],
-  chest: [
-    "............","............","..CCCCCCCC..",".CCCCCCCCCC.",".CcYYYYYYcC.",
-    ".CcCYYYYCcC.","..CCCCCCCC..","..CCCCCCCC..","..CCCCCCCC..","............","............","............"],
-  doorIn: [
-    ".KKKKKKKKKK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCYYCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",
-    ".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KKKKKKKKKK."],
-  doorOut: [
-    ".KKKKKKKKKK.",".KYYYYYYYYK.",".KYOOOOOOYK.",".KYOYYYYOYK.",".KYOYKKYOYK.",
-    ".KYOYYYYOYK.",".KYOOOOOOYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KKKKKKKKKK."]
-};
-function drawSprite(name, px, py, tint, scale){
-  const map = SPRITES[name]; if(!map) return;
-  const S = TILE*(scale||1), s = S/12, ox = px-(S-TILE)/2, oy = py-(S-TILE)/2;
-  for(let y=0;y<12;y++) for(let x=0;x<12;x++){
-    const ch = map[y][x], col = PAL[ch];
-    if(!col) continue;
-    ctx.fillStyle = tint || col;
-    ctx.fillRect(ox + x*s, oy + y*s, Math.ceil(s), Math.ceil(s));
-  }
-}
-// ---------- game state ----------
-const ABILITIES = [
-  { name:'POWER',     cost:20, desc:'3x dmg, 5 moments' },
-  { name:'INVIS',     cost:30, desc:'unseen, 5 moves' },
-  { name:'TELEPORT',  cost:25, desc:'jump 5 squares' },
-  { name:'HEAL',      cost:40, desc:'+50% health' },
-  { name:'POSSESS',   cost:50, desc:'control enemy, 5 moves' },
-  { name:'DUPLICATE', cost:50, desc:'a copy of you fights (needs crown)' },
-];
-const SETS = ['runic','elven','glad'];
-const SETNAME = { runic:'Runic', elven:'Elven', glad:'Gladiator' };
-const BOSS_ORDER = ['archer','knight','doupling','demon']; // matches the Space rotation (Archer first, room 5)
-const BOSSNAME = { demon:'THE DEMON', knight:'THE BLACK KNIGHT', doupling:'THE DOUPLING', archer:'THE MASTER ARCHER' };
-const WEAPON_FOR = { demon:'gauntlets', knight:'blacksword', doupling:'crown', archer:'bow' };
-const WEAPONNAME = { gauntlets:'BLOOD GAUNTLETS', blacksword:'BLACK SWORD', crown:'DUPLICATION CROWN', bow:'BOW' };
-const SLOTS = ['helmet','chest','legs','arms'];
-let G = null, blink = false;
-
-function setLog(t){ document.getElementById('log').textContent = t; }
-
-function newGame(){
-  G = { room:1, hp:10, maxhp:10, mana:60, maxmana:100,
-    armor:{ helmet:null, chest:null, legs:null, arms:null },
-    inv:{ helmet:[], chest:[], legs:[], arms:[] },
-    power:0, invis:0, possess:0, possessed:null, poisoned:false, pace:0,
-    weapons:{ bow:false, blacksword:false, crown:false, gauntlets:false }, clone:null,
-    kills:0, chests:0, time:0, sel:0, over:false, targeting:false, tc:{x:0,y:0}, actions:0,
-    px:1, py:1, face:'down', grid:[], enemies:[], chest:null, entrance:null, exit:null };
-  genRoom();
-  setLog('Find the gold door. Clear the room, grab the chest.');
-  updateHUD(); draw();
-}
-
-// ---------- room generation ----------
-function genRoom(){
-  let ok = false, tries = 0;
-  while(!ok && tries++ < 60){
-    const grid = [];
-    for(let y=0;y<ROWS;y++){ grid.push([]); for(let x=0;x<COLS;x++)
-      grid[y].push((x===0||y===0||x===COLS-1||y===ROWS-1)?1:0); }
-    // interior obstacle blocks
-    const nBlocks = rand(6,10);
-    for(let i=0;i<nBlocks;i++){
-      const w = Math.random()<0.35?2:1, h = Math.random()<0.35?2:1;
-      const bx = rand(2,COLS-2-w), by = rand(2,ROWS-2-h);
-      for(let y=by;y<by+h;y++) for(let x=bx;x<bx+w;x++) grid[y][x]=1;
-    }
-    // doors: entrance and exit on different walls
-    const sides = [0,1,2,3].sort(()=>Math.random()-0.5);
-    const doorOn = side => side===0?{x:rand(2,COLS-3),y:0} : side===1?{x:COLS-1,y:rand(2,ROWS-3)}
-                     : side===2?{x:rand(2,COLS-3),y:ROWS-1} : {x:0,y:rand(2,ROWS-3)};
-    const ent = doorOn(sides[0]), ext = doorOn(sides[1]);
-    grid[ent.y][ent.x]=0; grid[ext.y][ext.x]=0;
-    const inward = d => d.y===0?{x:d.x,y:1} : d.y===ROWS-1?{x:d.x,y:ROWS-2} : d.x===0?{x:1,y:d.y} : {x:COLS-2,y:d.y};
-    const spawn = inward(ent), exitIn = inward(ext);
-    grid[spawn.y][spawn.x]=0; grid[exitIn.y][exitIn.x]=0;
-    const floors = [];
-    for(let y=1;y<ROWS-1;y++) for(let x=1;x<COLS-1;x++) if(!grid[y][x]) floors.push({x,y});
-    const far = floors.filter(f=>manh(f,spawn)>=5);
-    const chest = far.length? far[rand(0,far.length-1)] : floors[rand(0,floors.length-1)];
-    // enemies (every 5th room: a boss, alone)
-    const enemies = [], used = new Set([spawn.x+','+spawn.y, chest.x+','+chest.y, exitIn.x+','+exitIn.y]);
-    if(G.room % 5 === 0){
-      const kind = BOSS_ORDER[(G.room/5 - 1) % 4];
-      const spots = floors.filter(f=>manh(f,spawn)>=4 && !used.has(f.x+','+f.y));
-      const s = spots.length? spots[rand(0,spots.length-1)] : floors[rand(0,floors.length-1)];
-      enemies.push({ x:s.x, y:s.y, hp:15, maxhp:15, skin:kind, boss:kind, id:0, acts:0, dupT:0 });
-    } else for(let i=0, nE = G.room===1? rand(1,2) : rand(1,3); i<nE; i++){
-      const spots = floors.filter(f=>manh(f,spawn)>=4 && !used.has(f.x+','+f.y));
-      if(!spots.length) break;
-      const s = spots[rand(0,spots.length-1)]; used.add(s.x+','+s.y);
-      const r = Math.random();
-      let kind, hp;
-      if(G.room>1 && r>=0.78){ kind='snakeling'; hp=rand(1,2); }
-      else if(G.room>1 && r>=0.55){ kind='giant'; hp=rand(4,7); }
-      else { kind = Math.random()<0.5?'goblin':'skeleton'; hp=rand(3,5); }
-      enemies.push({ x:s.x, y:s.y, hp, maxhp:hp, skin:kind, id:i });
-    }
-    // connectivity: BFS from spawn must reach chest, exit, every enemy
-    const reach = bfsReach(grid, spawn, new Set([ent.x+','+ent.y, ext.x+','+ext.y]));
-    ok = reach.has(chest.x+','+chest.y) && reach.has(exitIn.x+','+exitIn.y)
-         && enemies.every(e=>reach.has(e.x+','+e.y));
-    if(ok){
-      G.grid=grid; G.entrance=ent; G.exit=ext; G.chest={x:chest.x,y:chest.y,opened:false};
-      G.enemies=enemies; G.px=spawn.x; G.py=spawn.y; G.face = ent.y===0?'down':ent.y===ROWS-1?'up':ent.x===0?'right':'left';
-      G.possessed=null; G.possess=0; G.targeting=false;
-    }
-  }
-}
-function bfsReach(grid, start, passDoors){
-  const seen = new Set([start.x+','+start.y]), q=[start];
-  while(q.length){
-    const c = q.shift();
-    for(const d of Object.values(DIRS)){
-      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
-      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||seen.has(k)) continue;
-      if(grid[ny][nx]===1 && !passDoors.has(k)) continue;
-      seen.add(k); q.push({x:nx,y:ny});
-    }
-  }
-  return seen;
-}
-function bfsStep(from, to, blocked){
-  // one step from -> to over floor tiles, avoiding blocked keys; returns {x,y} or null.
-  // the target tile itself is always enterable (it may be listed in `blocked`).
-  if(from.x===to.x&&from.y===to.y) return null;
-  const prev = new Map([[from.x+','+from.y, null]]), q=[from];
-  while(q.length){
-    const c = q.shift();
-    if(c.x===to.x&&c.y===to.y){
-      let node=c, p=prev.get(node.x+','+node.y);
-      while(p && !(p.x===from.x&&p.y===from.y)){ node=p; p=prev.get(node.x+','+node.y); }
-      return node;
-    }
-    for(const d of Object.values(DIRS)){
-      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
-      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||prev.has(k)) continue;
-      if(G.grid[ny][nx]===1) continue;
-      if(blocked.has(k) && !(nx===to.x&&ny===to.y)) continue;
-      prev.set(k,{x:c.x,y:c.y}); q.push({x:nx,y:ny});
-    }
-  }
-  return null;
-}
-
-// ---------- derived stats ----------
-const wornCount = ()=> SLOTS.filter(s=>G.armor[s]).length;
-const fullSet = name => SLOTS.every(s=>G.armor[s]===name);
-const piecesOf = name => SLOTS.filter(s=>G.armor[s]===name).length;
-const regenRate = ()=> 2 * (1 + piecesOf('runic')/4);
-const strengthMul = ()=> (1 + piecesOf('glad')/4) * (G.power>0?3:1);
-function recomputeMaxHp(){
-  const nm = Math.round(10*Math.pow(1.2, wornCount()));
-  if(nm>G.maxhp) G.hp += nm-G.maxhp;
-  G.maxhp = nm; G.hp = Math.min(G.hp, G.maxhp);
-}
-
-// ---------- helpers ----------
-const enemyAt = (x,y)=> G.enemies.find(e=>e.x===x&&e.y===y);
-const isDoor = (x,y)=> (G.entrance.x===x&&G.entrance.y===y)||(G.exit.x===x&&G.exit.y===y);
-function tileBlockedForPlayer(x,y){
-  if(x<0||y<0||x>=COLS||y>=ROWS) return true;
-  if(G.grid[y][x]===1) return true;
-  if(G.chest && !G.chest.opened && G.chest.x===x&&G.chest.y===y) return true;
-  return false;
-}
-function enemyBlocked(x,y,self){
-  const blocked = new Set();
-  for(const e of G.enemies) if(e!==self) blocked.add(e.x+','+e.y);
-  blocked.add(G.px+','+G.py);
-  if(G.clone) blocked.add(G.clone.x+','+G.clone.y);
-  blocked.add(G.entrance.x+','+G.entrance.y); blocked.add(G.exit.x+','+G.exit.y);
-  if(G.chest && !G.chest.opened) blocked.add(G.chest.x+','+G.chest.y);
-  return blocked;
-}
-
-// ---------- turn engine ----------
-function consumeAction(){
-  G.pace += 1;
-  const need = 1 + piecesOf('elven')/4;
-  if(G.pace >= need - 1e-9){ G.pace -= need; enemyPhase(); }
-  updateHUD(); draw();
-}
-function enemyPhase(){
-  if(G.over) return;
-  G.time++;
-  // mana regen + power timer tick once per moment
-  G.mana = clamp(G.mana + regenRate(), 0, G.maxmana);
-  if(G.power>0) G.power--;
-  for(const e of [...G.enemies]){
-    if(e.poisoned && G.enemies.includes(e)){
-      e.hp -= 1;
-      if(e.hp<=0){ hurtEnemy(e, 0); setLog('Poison finishes the '+e.skin+'.'); }
-    }
-  }
-  if(G.over){ updateHUD(); draw(); return; }
-  if(G.poisoned){
-    G.hp -= 1; sfx.hurt();
-    if(G.hp<=0){ updateHUD(); draw(); return die(); }
-    setLog('Poison burns you. -1 HP. Cast HEAL to cleanse it.');
-  }
-  for(const e of [...G.enemies]){
-    if(G.over) break;
-    if(G.possessed===e) continue;
-    if(e.skin==='giant' && G.time%2===1) continue; // giants move once per 2 seconds
-    if(e.boss==='doupling'){ e.dupT = (e.dupT||0)+1; if(e.dupT>=3){ e.dupT = 0; spawnDuplicate(e); } }
-    const acts = (e.skin==='snakeling'||e.boss==='knight')?3:1;
-    for(let k=0;k<acts;k++){
-      if(!G.enemies.includes(e) || G.over) break;
-      if(enemyAct(e)) break;
-    }
-  }
-  if(G.clone && !G.over){
-    const c = G.clone;
-    const adj = G.enemies.find(e=>manh(e,c)===1);
-    if(adj){ sfx.hit(); hurtEnemy(adj, strengthMul()); if(G.enemies.includes(adj)) setLog('Your duplicate hits the '+adj.skin+'!'); }
-    else {
-      let best=null, bd=1e9;
-      for(const e of G.enemies){ const d=manh(e,c); if(d<bd){ bd=d; best=e; } }
-      if(best){ const blocked = enemyBlocked(0,0,c); blocked.delete(best.x+','+best.y); const step = bfsStep(c, best, blocked); if(step){ c.x=step.x; c.y=step.y; } }
-    }
-  }
-  updateHUD(); draw();
-}
-function enemyAct(e){
-  const possessedTarget = G.possessed && G.enemies.includes(G.possessed) ? G.possessed : null;
-  let target = possessedTarget || { x:G.px, y:G.py };
-  let targetIsClone = false;
-  if(!possessedTarget && G.clone){
-    const seesPlayer = !(G.invis>0) || e.boss==='demon';
-    if(!seesPlayer || manh(e,G.clone) < manh(e,target)){ target = G.clone; targetIsClone = true; }
-  }
-  const unseen = !possessedTarget && !targetIsClone && G.invis>0 && e.boss!=='demon';
-  const lowHp = e.hp <= (e.skin==='snakeling'? 0.5 : 1.5);
-  if(lowHp && !e.boss){
-    // self-preserve: step away from the threat, then heal
-    const blocked = enemyBlocked(0,0,e);
-    let best=null, bestD = manh(e,target);
-    for(const d of Object.values(DIRS)){
-      const nx=e.x+d.x, ny=e.y+d.y;
-      if(G.grid[ny] && G.grid[ny][nx]===0 && !blocked.has(nx+','+ny)){
-        const dd = manh({x:nx,y:ny}, target);
-        if(dd>bestD){ bestD=dd; best={x:nx,y:ny}; }
+      // enemies: up to 3, spawned away from the player. Boss rooms (every
+      // 5th) hold no regular enemies — the boss below is the whole fight.
+      // guard 3–5 HP · giant 4–7 HP, slow, hits for 2 · snakeling 1–2 HP, fast, poisons
+      var n = (S.room % 5 === 0) ? 0 : ((S.room <= 1) ? randInt(1, 2) : randInt(1, 3));
+      S.enemies = [];
+      guard = 0;
+      while (S.enemies.length < n && guard++ < 400) {
+        var ex2 = randInt(2, COLS - 2), ey2 = randInt(1, ROWS - 2);
+        if (isWall(ex2, ey2)) continue;
+        if (S.chest && ex2 === S.chest.x && ey2 === S.chest.y) continue;
+        if (enemyAt(ex2, ey2)) continue;
+        if (manhattan(ex2, ey2, S.px, S.py) < 5) continue;
+        var roll = Math.random(), type = "guard";
+        if (S.room >= 2 && roll < 0.18) type = "giant";
+        else if (roll < (S.room >= 2 ? 0.45 : 0.22)) type = "snakeling";
+        var hp = type === "giant" ? randInt(4, 7) : (type === "snakeling" ? randInt(1, 2) : randInt(3, 5));
+        S.enemies.push({
+          x: ex2, y: ey2, hp: hp, max: hp, type: type,
+          dmg: type === "giant" ? 2 : 1,
+          retreating: false, possessed: false, flashUntil: 0, slowSkip: false
+        });
+      }
+      // Every 5th room: one boss, 15 HP, no health regain. Bosses cycle
+      // Archer → Black Knight → Doupling → Demon.
+      if (S.room % 5 === 0) {
+        var bt = BOSS_ORDER[(Math.floor(S.room / 5) - 1) % BOSS_ORDER.length];
+        guard = 0;
+        while (!S.enemies.length && guard++ < 400) {
+          var bx = randInt(2, COLS - 2), by = randInt(1, ROWS - 2);
+          if (isWall(bx, by)) continue;
+          if (S.chest && bx === S.chest.x && by === S.chest.y) continue;
+          if (manhattan(bx, by, S.px, S.py) < 5) continue;
+          S.enemies.push({
+            x: bx, y: by, hp: 15, max: 15, type: bt, boss: true,
+            dmg: bt === "knight" ? 2 : 1,
+            retreating: false, possessed: false, flashUntil: 0, slowSkip: false,
+            dupTimer: 0, teleportCd: 2
+          });
+        }
       }
     }
-    if(best){ e.x=best.x; e.y=best.y; }
-    e.hp = Math.min(e.maxhp, e.hp + 0.5);
-    return true;
-  }
-  if(unseen){
-    // can't see the player: hold position, occasional shuffle
-    if(Math.random()<0.25){
-      const blocked = enemyBlocked(0,0,e);
-      const opts = Object.values(DIRS).map(d=>({x:e.x+d.x,y:e.y+d.y}))
-        .filter(p=>G.grid[p.y]&&G.grid[p.y][p.x]===0&&!blocked.has(p.x+','+p.y));
-      if(opts.length){ const s=opts[rand(0,opts.length-1)]; e.x=s.x; e.y=s.y; }
-    }
-    return false;
-  }
-  if(e.boss==='demon'){
-    e.acts = (e.acts||0)+1;
-    if(e.acts % 3 === 0){
-      const opts = [];
-      for(let y=1;y<ROWS-1;y++) for(let x=1;x<COLS-1;x++){
-        const dd = manh({x,y},{x:G.px,y:G.py});
-        if(dd>=2 && dd<=3 && G.grid[y][x]===0 && !enemyAt(x,y) && !(G.clone && G.clone.x===x && G.clone.y===y)
-           && !(G.chest && !G.chest.opened && G.chest.x===x && G.chest.y===y) && !isDoor(x,y)) opts.push({x,y});
+    function bfsSeen(walls, sx, sy) {
+      var seen = new Set([key(sx, sy)]), q = [[sx, sy]];
+      while (q.length) {
+        var cur = q.shift(), cx = cur[0], cy = cur[1];
+        var dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        for (var i = 0; i < 4; i++) {
+          var nx = cx + dirs[i][0], ny = cy + dirs[i][1];
+          if (!inBounds(nx, ny) || walls.has(key(nx, ny)) || seen.has(key(nx, ny))) continue;
+          seen.add(key(nx, ny)); q.push([nx, ny]);
+        }
       }
-      if(opts.length){ const t = opts[rand(0,opts.length-1)]; e.x=t.x; e.y=t.y; setLog('The Demon vanishes - and reappears close by!'); return true; }
+      return seen;
     }
-  }
-  if(e.boss==='archer'){
-    const dist = bfsDist(e, target);
-    if(dist<=4){
-      if(possessedTarget){ hurtEnemy(possessedTarget, 1, true); }
-      else if(targetIsClone){ G.clone.hp -= 1; sfx.hurt(); if(G.clone.hp<=0){ G.clone=null; setLog('The Master Archer shoots down your duplicate!'); } else setLog('The Master Archer shoots your duplicate! -1 HP'); }
-      else { G.hp -= 1; sfx.hurt(); setLog('The Master Archer shoots you from range! -1 HP'); if(G.hp<=0) die(); }
+
+    /* ================= Log & floaters ================= */
+    var floaters = [];
+    function log(msg) {
+      var prev = document.getElementById("logNow").textContent;
+      document.getElementById("logPrev").textContent = prev || "";
+      document.getElementById("logNow").textContent = msg;
+    }
+    function floater(x, y, text, color) {
+      floaters.push({ x: x, y: y, text: text, color: color, t0: performance.now() });
+    }
+
+    /* ================= Turn engine ================= */
+    function endMoment(skipTick) {
+      if (S.over) return;
+      S.moments++;
+      S.mana = Math.min(MAXMANA, S.mana + manaRegen());
+      if (!skipTick) {
+        if (S.fx.power > 0) S.fx.power--;
+        if (S.fx.invis > 0) S.fx.invis--;
+        if (S.fx.possess > 0) {
+          S.fx.possess--;
+          if (S.fx.possess === 0 && S.host) endPossession("The possession fades. You are yourself again.");
+        }
+      }
+      poisonTickEnemies();
+      enemiesAct();
+      if (S.dup && !S.over) dupAct();
+      // Poison: 1 HP per second until a Heal spell is used.
+      if (!S.over && S.poisoned) {
+        S.hp -= 1;
+        S.flashUntil = performance.now() + 200;
+        floater(S.px, S.py, "PSN -1", "#9ed13f");
+        if (S.hp <= 0) {
+          log("The snakeling's poison finishes you. A Heal would have cured it.");
+          gameOver();
+        } else {
+          log("Poison burns through you: −1 HP. Only a Heal spell cures it.");
+        }
+      }
+      updateHUD();
+    }
+
+    function nextRoom() {
+      S.room++;
+      S.fx.power = 0; S.fx.invis = 0; S.fx.possess = 0; S.host = null; S.dup = null;
+      S.targeting = null;
+      genRoom();
+      SFX.door();
+      var bossE = null;
+      S.enemies.forEach(function (e) { if (e.boss) bossE = e; });
+      if (bossE) {
+        var hints = {
+          archer: "It shoots from 4 squares away. Drop it to claim its BOW.",
+          knight: "Fast as a snakeling, hits like a giant, and its blade poisons. Drop it to claim the BLACK SWORD.",
+          doupling: "It splits off a 2 HP copy every 3 seconds — kill the prime. Drop it to claim the DUPLICATION CROWN.",
+          demon: "It teleports without warning and sees straight through invisibility. Drop it to claim the BLOOD GAUNTLETS."
+        };
+        log("Room " + S.room + " — BOSS! " + BOSS_NAMES[bossE.type] + ", 15 HP and it never heals. " + hints[bossE.type] + (S.poisoned ? " The poison still burns in you." : ""));
+        updateHUD();
+        return;
+      }
+      var kinds = {};
+      S.enemies.forEach(function (e) { kinds[e.type] = (kinds[e.type] || 0) + 1; });
+      var parts = [];
+      ["giant", "guard", "snakeling"].forEach(function (t) {
+        if (kinds[t]) parts.push(kinds[t] + " " + t + (kinds[t] > 1 ? "s" : ""));
+      });
+      log("Room " + S.room + ". " + (parts.length ? parts.join(", ") : "No enemies") + " — one chest, one way out." + (S.poisoned ? " The poison still burns in you." : ""));
+      updateHUD();
+    }
+
+    /* ================= Player actions ================= */
+    function playerTileBlocked(x, y) { return isWall(x, y); }
+
+    function tryMove(dx, dy) {
+      if (!S || S.over || S.targeting) return;
+      if (dx !== 0) S.facing = dx;
+      if (S.host) { hostMove(dx, dy); return; }
+      var nx = S.px + dx, ny = S.py + dy;
+      if (nx === S.exit.x && ny === S.exit.y) { nextRoom(); return; }
+      if (playerTileBlocked(nx, ny)) { SFX.bump(); log("You bump into the wall — that still costs a second, and the guards use it."); endMoment(false); return; }
+      var e = enemyAt(nx, ny);
+      if (e) { melee(e); return; }
+      if (S.chest && !S.chest.opened && nx === S.chest.x && ny === S.chest.y) { openChest(); endMoment(false); return; }
+      if (S.chest && S.chest.opened && nx === S.chest.x && ny === S.chest.y) { SFX.bump(); log("The chest is already empty — fumbling with it costs a second."); endMoment(false); return; }
+      if (S.dup && nx === S.dup.x && ny === S.dup.y) {
+        // step into your duplicate's square: the two of you trade places
+        S.dup.x = S.px; S.dup.y = S.py;
+      }
+      S.px = nx; S.py = ny;
+      // Elven speed: each equipped Elven piece adds +25% speed, banked as
+      // credit — every paid move banks the bonus, and a full 1.0 credit
+      // makes the next move free (no second passes). Full set = every
+      // other move free = 2× movement.
+      var bonus = speedBonus();
+      if (bonus > 0) {
+        if (S.speedCredit >= 1) { S.speedCredit -= 1; updateHUD(); return; }
+        S.speedCredit = Math.min(3, S.speedCredit + bonus);
+      }
+      endMoment(false);
+    }
+
+    function melee(e) {
+      var dmg = strength();
+      if (S.fx.invis > 0) { S.fx.invis = 0; log("Your attack shatters the invisibility!"); }
+      e.hp -= dmg;
+      e.flashUntil = performance.now() + 160;
+      floater(e.x, e.y, "-" + fmtNum(dmg), "#ffd23e");
+      SFX.swing(); SFX.hit();
+      var nm = ENEMY_NAMES[e.type] || "guard";
+      // Black sword: a surviving victim is poisoned, −1 HP per second.
+      var poisonedNow = false;
+      if (e.hp > 0 && S.weapon === "blacksword" && !e.poisoned) { e.poisoned = true; poisonedNow = true; }
+      if (e.hp <= 0) {
+        killEnemy(e);
+        log(capName(e) + " down! (" + fmtNum(dmg) + " HP hit)");
+      } else {
+        log("You hit the " + nm + " for " + fmtNum(dmg) + ". It has " + Math.max(0, Math.ceil(e.hp)) + " HP left." + (poisonedNow ? " The black sword's poison seeps in: −1 HP every second until it falls." : ""));
+      }
+      endMoment(false);
+    }
+
+    /* ================= Bow (won from the Master Archer) ================= */
+    function hasLOS(x0, y0, x1, y1) {
+      var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+      for (var i = 1; i < steps; i++) {
+        var t = i / steps;
+        var x = Math.round(x0 + (x1 - x0) * t), y = Math.round(y0 + (y1 - y0) * t);
+        if ((x !== x0 || y !== y0) && (x !== x1 || y !== y1) && isWall(x, y)) return false;
+      }
       return true;
     }
-  }
-  if(manh(e,target)===1){
-    // attack
-    if(possessedTarget){
-      hurtEnemy(possessedTarget, 1, true);
-    } else if(targetIsClone){
-      const dmg = (e.skin==='giant'||e.boss==='knight')?2:1;
-      G.clone.hp -= dmg; sfx.hurt(); setLog('The '+e.skin+' hits your duplicate! -'+dmg+' HP');
-      if(G.clone.hp<=0){ G.clone=null; setLog('Your duplicate is destroyed!'); }
-    } else if(e.skin==='giant' || e.boss==='knight'){
-      G.hp -= 2; sfx.hurt();
-      if(e.boss==='knight'){
-        if(!G.poisoned){ G.poisoned = true; setLog('The Black Knight slams you! -2 HP and POISONED!'); }
-        else setLog('The Black Knight slams you! -2 HP');
-      } else setLog('The giant slams you! -2 HP');
-      if(G.hp<=0) die();
-    } else if(e.skin==='snakeling'){
-      G.hp -= 1; sfx.hurt();
-      if(!G.poisoned){ G.poisoned = true; setLog('The snakeling bites you - POISONED! -1 HP each second until you cast HEAL.'); }
-      else setLog('The snakeling bites you! -1 HP');
-      if(G.hp<=0) die();
-    } else {
-      G.hp -= 1; sfx.hurt(); setLog('The '+e.skin+' hits you! -1 HP');
-      if(G.hp<=0) die();
+    function bowTarget() {
+      var best = null, bestD = 99;
+      S.enemies.forEach(function (e) {
+        var d = manhattan(S.px, S.py, e.x, e.y);
+        if (d <= 4 && d < bestD && hasLOS(S.px, S.py, e.x, e.y)) { best = e; bestD = d; }
+      });
+      return best;
     }
-    return true;
-  }
-  const step = bfsStep(e, target, enemyBlocked(0,0,e));
-  if(step){ e.x=step.x; e.y=step.y; }
-  return false;
-}
-function bfsDist(a, b){
-  if(a.x===b.x && a.y===b.y) return 0;
-  const seen = new Set([a.x+','+a.y]), q = [{x:a.x,y:a.y,d:0}];
-  while(q.length){
-    const c = q.shift();
-    for(const d of Object.values(DIRS)){
-      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
-      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||seen.has(k)) continue;
-      if(nx===b.x && ny===b.y) return c.d+1;
-      if(G.grid[ny][nx]===1) continue;
-      seen.add(k); q.push({x:nx,y:ny,d:c.d+1});
-    }
-  }
-  return 999;
-}
-function spawnDuplicate(prime){
-  if(G.enemies.filter(x=>x.dup).length >= 4) return;
-  for(const d of Object.values(DIRS)){
-    const x = prime.x+d.x, y = prime.y+d.y;
-    if(x<1||y<1||x>=COLS-1||y>=ROWS-1) continue;
-    if(G.grid[y][x]===0 && !enemyAt(x,y) && !(x===G.px&&y===G.py) && !(G.clone&&G.clone.x===x&&G.clone.y===y) && !isDoor(x,y) && !(G.chest&&!G.chest.opened&&G.chest.x===x&&G.chest.y===y)){
-      G.enemies.push({ x, y, hp:2, maxhp:2, skin:'doupling', dup:true, id:1000+G.enemies.length });
-      setLog('The Doupling splits! A duplicate appears (2 HP).');
-      return;
-    }
-  }
-}
-function grantBossReward(kind){
-  const key = WEAPON_FOR[kind];
-  if(G.weapons[key]){ G.mana = G.maxmana; setLog('The boss falls again - its weapon is already yours. Mana refilled!'); return; }
-  G.weapons[key] = true;
-  let extra = '';
-  if(key==='bow') extra = ' ATTACK now shoots the nearest enemy within 4 squares.';
-  if(key==='blacksword') extra = ' Your strikes now poison enemies.';
-  if(key==='crown') extra = ' DUPLICATE joins your spells (50 mana) - a copy of you that fights beside you.';
-  if(key==='gauntlets') extra = ' Every kill now restores 20 HP.';
-  setLog('BOSS SLAIN! You claim the '+WEAPONNAME[key]+'!'+extra);
-}
-function hurtEnemy(e, dmg, silent){
-  e.hp -= dmg;
-  if(e.hp<=0){
-    G.enemies = G.enemies.filter(x=>x!==e);
-    G.kills++; sfx.kill();
-    if(G.possessed===e){ G.possessed=null; G.possess=0; setLog('Your possessed '+e.skin+' was destroyed! Control returns.'); }
-    else if(!silent) setLog('Killed the '+e.skin+'!');
-    if(e.boss) grantBossReward(e.boss);
-    if(G.weapons.gauntlets && G.hp>0){ const h = Math.min(20, G.maxhp-G.hp); if(h>0){ G.hp += h; setLog('Blood gauntlets drink deep: +'+h+' HP.'); } }
-  }
-}
-function die(){
-  G.over = true;
-  document.getElementById('overstats').innerHTML =
-    'Rooms cleared: <b>'+(G.room-1)+'</b><br>Enemies slain: <b>'+G.kills+'</b><br>Chests opened: <b>'+G.chests+'</b>';
-  document.getElementById('overoverlay').classList.add('show');
-  sfx.hurt();
-}
-
-// ---------- player actions ----------
-function tryMove(dirName){
-  if(G.over) return;
-  const d = DIRS[dirName];
-  if(G.targeting){ moveCursor(d); return; }
-  if(G.possessed && G.enemies.includes(G.possessed)){
-    possessedMove(d); return;
-  }
-  G.face = dirName;
-  const nx = G.px+d.x, ny = G.py+d.y;
-  const foe = enemyAt(nx,ny);
-  if(foe){ strike(foe); consumeAction(); return; }
-  if(G.clone && nx===G.clone.x && ny===G.clone.y){ draw(); return; }
-  if(tileBlockedForPlayer(nx,ny)){ draw(); return; }
-  G.px=nx; G.py=ny; sfx.step();
-  if(G.invis>0) G.invis--;
-  if(nx===G.exit.x&&ny===G.exit.y) return nextRoom();
-  consumeAction();
-}
-function strike(foe){
-  const dmg = strengthMul();
-  if(G.invis>0){ G.invis=0; setLog('You strike from the shadows!'); }
-  sfx.hit(); hurtEnemy(foe, dmg);
-  if(G.enemies.includes(foe)) setLog('Hit the '+foe.skin+' for '+dmg+'. ('+Math.max(0,foe.hp)+' HP left)');
-  if(G.enemies.includes(foe) && G.weapons.blacksword && !foe.poisoned){ foe.poisoned = true; setLog('Black sword poison seeps into the '+foe.skin+'.'); }
-}
-function attackBtn(){
-  if(G.over||G.targeting) return;
-  if(G.possessed && G.enemies.includes(G.possessed)){
-    const p = G.possessed;
-    const adj = G.enemies.find(e=>e!==p && manh(e,p)===1);
-    if(adj){ sfx.hit(); hurtEnemy(adj,1); setLog('Your '+p.skin+' attacks the '+adj.skin+'!'); consumeAction(); }
-    return;
-  }
-  const d = DIRS[G.face], foe = enemyAt(G.px+d.x, G.py+d.y);
-  if(foe){ strike(foe); consumeAction(); return; }
-  if(G.weapons.bow){
-    let best=null, bd=1e9;
-    for(const e of G.enemies){ const dd = bfsDist({x:G.px,y:G.py}, e); if(dd<bd){ bd=dd; best=e; } }
-    if(best && bd<=4){ sfx.hit(); hurtEnemy(best, strengthMul()); setLog('Your arrow finds the '+best.skin+'!'); consumeAction(); return; }
-  }
-  setLog('You swing at the air.');
-  consumeAction();
-}
-function possessedMove(d){
-  const p = G.possessed;
-  const nx=p.x+d.x, ny=p.y+d.y;
-  const foe = enemyAt(nx,ny);
-  if(foe && foe!==p){ sfx.hit(); hurtEnemy(foe,1); afterPossessStep(); consumeAction(); return; }
-  const blocked = enemyBlocked(0,0,p);
-  if(G.grid[ny]&&G.grid[ny][nx]===0&&!blocked.has(nx+','+ny)&&!isDoor(nx,ny)){ p.x=nx; p.y=ny; sfx.step(); }
-  afterPossessStep(); consumeAction();
-}
-function afterPossessStep(){
-  if(G.possess>0) G.possess--;
-  if(G.possess<=0 && G.possessed){ G.possessed=null; setLog('Possession fades. You are back in your body.'); }
-}
-function actionBtn(){
-  if(G.over||G.targeting) return;
-  if(G.chest && !G.chest.opened && manh(G.chest,{x:G.px,y:G.py})<=1){
-    G.chest.opened = true; G.chests++; sfx.chest();
-    if(Math.random()<0.4){
-      G.mana = G.maxmana; setLog('Mana vial! Your mana is fully restored.');
-    } else {
-      const slot = SLOTS[rand(0,3)], set = SETS[rand(0,2)];
-      if(G.inv[slot].includes(set)){
-        G.mana = G.maxmana;
-        setLog('A duplicate '+SETNAME[set]+' '+slot+' piece - the chest holds a mana vial instead. Mana refilled!');
+    function shootEnemy(e) {
+      var dmg = strength();
+      if (S.fx.invis > 0) { S.fx.invis = 0; log("Your arrow shatters the invisibility!"); }
+      e.hp -= dmg;
+      e.flashUntil = performance.now() + 160;
+      floater(e.x, e.y, "-" + fmtNum(dmg), "#ffd23e");
+      SFX.swing(); SFX.hit();
+      if (e.hp <= 0) {
+        killEnemy(e);
+        log(capName(e) + " down — shot from range! (" + fmtNum(dmg) + " HP hit)");
       } else {
-        G.inv[slot].push(set);
-        if(!G.armor[slot]) G.armor[slot] = set;
-        recomputeMaxHp();
-        let msg = 'Found '+SETNAME[set]+' armor ('+slot+')! Max HP is now '+G.maxhp+'.';
-        if(piecesOf(set)===4) msg += ' FULL '+SETNAME[set].toUpperCase()+' SET!';
-        msg += ' Tap an armor slot to choose which piece is active.';
-        setLog(msg);
+        log("Your arrow hits the " + (ENEMY_NAMES[e.type] || "guard") + " for " + fmtNum(dmg) + ". It has " + Math.max(0, Math.ceil(e.hp)) + " HP left.");
+      }
+      endMoment(false);
+    }
+
+    function doAttack() {
+      if (!S || S.over || S.targeting) return;
+      if (S.host) {
+        // possessed body attacks an adjacent guard
+        var adj = adjacentEnemies(S.host.x, S.host.y).filter(function (e) { return e !== S.host; });
+        if (!adj.length) { SFX.swing(); log("Your host flails at empty air — that still costs a second."); endMoment(false); return; }
+        hostMelee(adj[0]);
+        return;
+      }
+      if (S.weapon === "bow") {
+        var bt2 = bowTarget();
+        if (!bt2) {
+          SFX.swing();
+          if (S.fx.invis > 0) { S.fx.invis = 0; log("You loose an arrow at nothing — the shot breaks your invisibility, and the second is spent."); }
+          else log("No enemy within bow range (4 squares, clear line) — the arrow thuds into the dark, and the second is spent.");
+          endMoment(false);
+          return;
+        }
+        shootEnemy(bt2);
+        return;
+      }
+      var fxTile = enemyAt(S.px + S.facing, S.py);
+      var targets = adjacentEnemies(S.px, S.py);
+      var t = fxTile || targets[0];
+      if (!t) {
+        SFX.swing();
+        if (S.fx.invis > 0) { S.fx.invis = 0; log("You swing at empty air — the second is spent and the swing breaks your invisibility."); }
+        else log("You swing at empty air — that still costs a second, and the guards use it.");
+        endMoment(false);
+        return;
+      }
+      melee(t);
+    }
+    function adjacentEnemies(x, y) {
+      var out = [];
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function (d) {
+        var e = enemyAt(x + d[0], y + d[1]);
+        if (e) out.push(e);
+      });
+      return out;
+    }
+
+    function doWait() {
+      if (!S || S.over || S.targeting) return;
+      log(S.host ? "Your host waits, twitching." : "You hold still and listen. One second passes.");
+      endMoment(false);
+    }
+
+    /* ================= Chest & armor equipping ================= */
+    // Make a piece active in its slot. Free — it's a decision, not a move.
+    // Only equipped pieces count toward max HP and set bonuses.
+    function equipPiece(set, slot, silent) {
+      if (!hasPiece(set, slot) || S.equipped[slot] === set) return;
+      var oldMax = maxHP();
+      S.equipped[slot] = set;
+      var newMax = maxHP();
+      if (newMax !== oldMax) S.hp = Math.max(1, Math.min(newMax, S.hp + (newMax - oldMax)));
+      if (!silent) {
+        var msg = SET_NAMES[set] + " " + SLOT_NAME[slot] + " is now active (" + setBonusText(set) + ").";
+        if (setComplete(set)) msg += " FULL " + SET_NAMES[set] + " SET — " + SET_BONUS[set] + "!";
+        log(msg);
+      }
+      buildArmorPanel();
+      updateHUD();
+    }
+    function openChest() {
+      if (!S.chest || S.chest.opened) return;
+      S.chest.opened = true;
+      SFX.chest();
+      // Pieces you don't own yet — a new piece for a slot you already use
+      // still drops, so you end up choosing which set is active per slot.
+      var missing = [];
+      SETS.forEach(function (s) { SLOTS.forEach(function (sl) { if (!hasPiece(s, sl)) missing.push({ set: s, slot: sl }); }); });
+      if (missing.length && Math.random() < 0.55) {
+        var pick = missing[randInt(0, missing.length - 1)];
+        S.inventory[pick.slot].push(pick.set);
+        floater(S.px, S.py, "ARMOR!", "#8fd6ff");
+        var label = SET_NAMES[pick.set] + " " + SLOT_NAME[pick.slot];
+        if (!S.equipped[pick.slot]) {
+          var oldMax = maxHP();
+          S.equipped[pick.slot] = pick.set;
+          var newMax = maxHP();
+          S.hp += (newMax - oldMax);
+          var msg = "Chest: " + label + "! Equipped — " + setBonusText(pick.set) + ". Max HP " + oldMax + " → " + newMax + ".";
+          if (setComplete(pick.set)) msg += " FULL " + SET_NAMES[pick.set] + " SET — " + SET_BONUS[pick.set] + "!";
+          log(msg);
+        } else if (S.equipped[pick.slot] === pick.set) {
+          log("Chest: " + label + "! Already your active " + SLOT_NAME[pick.slot] + " — stowed as a spare.");
+        } else {
+          log("Chest: " + label + "! Your " + SLOT_NAME[pick.slot] + " slot runs " + SET_NAMES[S.equipped[pick.slot]] + " — tap the new piece in the ARMOR panel to switch it active.");
+        }
+      } else {
+        S.mana = MAXMANA;
+        floater(S.px, S.py, "MANA!", "#8fd6ff");
+        log("Chest: a mana vial! Mana fully restored.");
+      }
+      buildArmorPanel();
+    }
+
+    /* ================= Spells ================= */
+    function freeAdjacentTile(x, y) {
+      var dirs = [[1,0],[-1,0],[0,1],[0,-1]], opts = [];
+      for (var i = 0; i < 4; i++) {
+        var nx = x + dirs[i][0], ny = y + dirs[i][1];
+        if (!inBounds(nx, ny) || isWall(nx, ny) || enemyAt(nx, ny)) continue;
+        if (S.chest && nx === S.chest.x && ny === S.chest.y) continue;
+        if (nx === S.exit.x && ny === S.exit.y) continue;
+        if (S.dup && nx === S.dup.x && ny === S.dup.y) continue;
+        opts.push({ x: nx, y: ny });
+      }
+      return opts.length ? opts[randInt(0, opts.length - 1)] : null;
+    }
+    function castSpell(name) {
+      if (!S || S.over) return;
+      var sIdx = SPELL_ORDER.indexOf(name);
+      if (sIdx >= 0) selIndex = sIdx;
+      if (S.targeting) { var prevTarget = S.targeting; cancelTargeting(); if (prevTarget === name) return; }
+      if (S.host && name !== "possess") { log("You can't cast while possessing a body."); SFX.error(); return; }
+      var sp = SPELLS[name];
+      if (name === "duplicate") {
+        if (!hasWeapon("crown")) { log("That spell sleeps in the Duplication Crown — defeat the Doupling (boss rooms, every 5th) to win it."); SFX.error(); return; }
+        if (S.weapon !== "crown") { log("Equip the Duplication Crown in the WEAPON panel to cast Duplicate."); SFX.error(); return; }
+        if (S.dup) { log("Your duplicate already fights beside you."); SFX.error(); return; }
+      }
+      if (S.mana < sp.cost) { log("Not enough mana for " + name + " (" + sp.cost + " MP)."); SFX.error(); return; }
+
+      if (name === "duplicate") {
+        var spot = freeAdjacentTile(S.px, S.py);
+        if (!spot) { log("No open square beside you for a duplicate to step into."); SFX.error(); return; }
+        S.mana -= sp.cost;
+        SFX.spell();
+        S.dup = { x: spot.x, y: spot.y, hp: 10, max: 10, flashUntil: 0, isDup: true };
+        floater(spot.x, spot.y, "YOU ×2!", "#7fd4ff");
+        log("A second you steps out of your shadow! It strikes your enemies, draws their blades, and lasts until it falls.");
+        endMoment(true);
+        return;
+      }
+      if (name === "teleport") {
+        S.targeting = "teleport";
+        showTargetBanner("Tap a highlighted square to teleport (within 5). Tap TELEPORT again to cancel.", true);
+        updateHUD(); return;
+      }
+      if (name === "possess") {
+        if (S.host) { log("Already possessing a guard."); return; }
+        if (!S.enemies.length) { log("No guard here to possess."); SFX.error(); return; }
+        S.targeting = "possess";
+        showTargetBanner("Tap a guard to possess its body for 5 moves. Tap POSSESS again to cancel.", false);
+        updateHUD(); return;
+      }
+      S.mana -= sp.cost;
+      SFX.spell();
+      if (name === "power") {
+        S.fx.power = sp.dur;
+        floater(S.px, S.py, "POWER ×3", "#ffd23e");
+        log("Power surges through your sword — 3× strength for 5 moves.");
+      } else if (name === "invis") {
+        S.fx.invis = sp.dur;
+        floater(S.px, S.py, "UNSEEN", "#8fd6ff");
+        log("You fade from sight for 5 moves. Guards can't track what they can't see.");
+      } else if (name === "heal") {
+        var amt = Math.max(1, Math.floor(maxHP() / 2));
+        var before = S.hp;
+        S.hp = Math.min(maxHP(), S.hp + amt);
+        floater(S.px, S.py, "+" + (S.hp - before) + " HP", "#43d17c");
+        if (S.poisoned) {
+          S.poisoned = false;
+          log("Warm light knits your wounds: +" + (S.hp - before) + " HP — and the poison is cured.");
+        } else {
+          log("Warm light knits your wounds: +" + (S.hp - before) + " HP.");
+        }
+      }
+      endMoment(true);
+    }
+
+    function cancelTargeting() {
+      S.targeting = null;
+      hideTargetBanner();
+      updateHUD();
+    }
+    function showTargetBanner(text, blue) {
+      var b = document.getElementById("targetBanner");
+      b.textContent = text;
+      b.className = "target-banner show" + (blue ? " blue" : "");
+    }
+    function hideTargetBanner() {
+      document.getElementById("targetBanner").className = "target-banner";
+    }
+
+    function boardTap(tx, ty) {
+      if (!S || S.over || !S.targeting) return;
+      if (S.targeting === "teleport") {
+        var d = Math.max(Math.abs(tx - S.px), Math.abs(ty - S.py));
+        var blocked = isWall(tx, ty) || enemyAt(tx, ty) ||
+          (S.chest && tx === S.chest.x && ty === S.chest.y) ||
+          (tx === S.exit.x && ty === S.exit.y) || (tx === S.px && ty === S.py);
+        if (d > SPELLS.teleport.range) { log("Too far — teleport reaches 5 squares."); SFX.error(); return; }
+        if (blocked) { log("Can't land there."); SFX.error(); return; }
+        S.mana -= SPELLS.teleport.cost;
+        S.px = tx; S.py = ty;
+        S.targeting = null; hideTargetBanner();
+        SFX.spell();
+        floater(tx, ty, "BLINK!", "#8fd6ff");
+        log("You fold space and reappear across the room.");
+        endMoment(true);
+        return;
+      }
+      if (S.targeting === "possess") {
+        var e = enemyAt(tx, ty);
+        if (!e) { log("Tap a guard to possess it."); SFX.error(); return; }
+        S.mana -= SPELLS.possess.cost;
+        S.fx.possess = SPELLS.possess.dur;
+        S.host = e; e.possessed = true;
+        S.targeting = null; hideTargetBanner();
+        SFX.spell();
+        floater(e.x, e.y, "POSSESSED", "#b06ee8");
+        log("You slip into the guard's skin. 5 moves. Guards will hunt this body now — yours sits empty.");
+        endMoment(true);
+        return;
       }
     }
-    consumeAction(); return;
-  }
-  setLog('Nothing to use here. Chests open with ACTION when you stand next to one.');
-  consumeAction();
-}
-function cycleArmor(slot){
-  if(!G || G.over) return;
-  const order = [null, ...G.inv[slot]];
-  const nxt = order[(order.indexOf(G.armor[slot])+1) % order.length];
-  G.armor[slot] = nxt; recomputeMaxHp();
-  setLog(nxt? ('Wearing '+SETNAME[nxt]+' '+slot+' now - '+piecesOf(nxt)+' '+SETNAME[nxt]+' pieces active.') : ('Took off your '+slot+' piece.'));
-  updateHUD(); draw();
-}
-function waitBtn(){ if(G.over||G.targeting) return; setLog('You wait a moment.'); consumeAction(); }
-function nextRoom(){
-  sfx.door(); G.room++;
-  G.clone = null;
-  genRoom();
-  if(G.room % 5 === 0 && G.enemies.length && G.enemies[0].boss)
-    setLog('Room '+G.room+'. A BOSS blocks the way: '+BOSSNAME[G.enemies[0].boss]+'! 15 HP - and it will not heal.');
-  else setLog('Room '+G.room+'. The door seals behind you.');
-  updateHUD(); draw();
-}
 
-// ---------- abilities ----------
-function deny(msg){ sfx.deny(); setLog(msg||'Not enough mana!'); updateHUD(); draw(); }
-function cast(i){
-  if(G.over) return;
-  const ab = ABILITIES[i];
-  if(i===2){ // teleport: toggle targeting mode
-    if(G.targeting){ G.targeting=false; updateHUD(); draw(); return; }
-    if(G.mana<ab.cost) return deny();
-    G.targeting = true; G.tc = { x:G.px, y:G.py };
-    setLog('Teleport: pick a tile within 5 squares. ENTER/tap to jump, ESC to cancel.');
-    sfx.cast(); updateHUD(); draw(); return;
-  }
-  if(i===4 && G.possessed){ // release possession early
-    G.possessed=null; G.possess=0; setLog('Possession released.'); updateHUD(); draw(); return;
-  }
-  if(G.mana<ab.cost) return deny();
-  if(i===0){
-    if(G.power>0) return deny('Power is already active.');
-    G.mana-=ab.cost; G.power=5; setLog('POWER! 3x sword damage for 5 moments.');
-  }
-  if(i===1){
-    if(G.invis>0) return deny('You are already invisible.');
-    G.mana-=ab.cost; G.invis=5; setLog('You fade from sight for 5 moves. Attacking will reveal you.');
-  }
-  if(i===3){
-    if(G.hp>=G.maxhp && !G.poisoned) return deny('Health is already full.');
-    G.mana-=ab.cost; const h=Math.floor(G.maxhp*0.5);
-    G.hp=Math.min(G.maxhp, G.hp+h);
-    if(G.poisoned){ G.poisoned=false; setLog('Healed +'+h+' HP. Poison cleansed.'); }
-    else setLog('Healed +'+h+' HP.');
-  }
-  if(i===4){
-    if(!G.enemies.length) return deny('No enemies in this room to possess.');
-    G.mana-=ab.cost;
-    let best=null, bd=1e9;
-    for(const e of G.enemies){ const d=manh(e,{x:G.px,y:G.py}); if(d<bd){ bd=d; best=e; } }
-    G.possessed=best; G.possess=5;
-    setLog('You possess the '+best.skin+'! Move it with your controls. ATTACK makes it fight its own kind.');
-  }
-  if(i===5){
-    if(!G.weapons.crown) return deny('You need the Duplication Crown - slay the Doupling.');
-    if(G.clone) return deny('Your duplicate is already fighting.');
-    const spot = Object.values(DIRS).map(d=>({x:G.px+d.x, y:G.py+d.y}))
-      .find(t=> t.x>=0 && t.y>=0 && t.x<COLS && t.y<ROWS && G.grid[t.y][t.x]===0 && !enemyAt(t.x,t.y) && !isDoor(t.x,t.y) && !(G.chest && !G.chest.opened && G.chest.x===t.x && G.chest.y===t.y));
-    if(!spot) return deny('No room for a duplicate here.');
-    G.mana-=ab.cost; G.clone = { x:spot.x, y:spot.y, hp:10 };
-    setLog('Your crown flares - a duplicate of you steps out, ready to fight!');
-  }
-  sfx.cast(); updateHUD(); draw();
-}
-function teleportValid(x,y){
-  if(x<0||y<0||x>=COLS||y>=ROWS) return false;
-  return G.grid[y][x]===0 && manh({x,y},{x:G.px,y:G.py})<=5 && !enemyAt(x,y) && !isDoor(x,y)
-    && !(G.chest&&!G.chest.opened&&G.chest.x===x&&G.chest.y===y) && !(x===G.px&&y===G.py);
-}
-function moveCursor(d){ G.tc = { x:clamp(G.tc.x+d.x,0,COLS-1), y:clamp(G.tc.y+d.y,0,ROWS-1) }; draw(); }
-function confirmTeleport(x,y){
-  if(!teleportValid(x,y)){ sfx.deny(); setLog('Can\'t teleport there.'); draw(); return; }
-  G.mana -= ABILITIES[2].cost; G.px=x; G.py=y; G.targeting=false;
-  sfx.cast(); setLog('You blink across the room.');
-  if(G.invis>0) G.invis--;
-  consumeAction();
-}
-
-// ---------- rendering ----------
-function draw(){
-  if(!G) return;
-  ctx.clearRect(0,0,cv.width,cv.height);
-  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
-    const px=x*TILE, py=y*TILE;
-    if(G.grid[y][x]===1){
-      ctx.fillStyle='#3b3b5c'; ctx.fillRect(px,py,TILE,TILE);
-      ctx.fillStyle='#2c2c46'; ctx.fillRect(px,py+TILE-8,TILE,8);
-      ctx.fillStyle='#4a4a6e'; ctx.fillRect(px,py,TILE,4);
-    } else {
-      ctx.fillStyle = (x+y)%2? '#262640':'#222238'; ctx.fillRect(px,py,TILE,TILE);
+    /* ================= Possession ================= */
+    function hostMove(dx, dy) {
+      var h = S.host;
+      var nx = h.x + dx, ny = h.y + dy;
+      if (isWall(nx, ny)) { SFX.bump(); log("Your host bumps into the wall — that still costs a second."); endMoment(false); return; }
+      if (nx === S.px && ny === S.py) { log("Your empty body blocks the way — and the wasted step costs a second."); endMoment(false); return; }
+      if (nx === S.exit.x && ny === S.exit.y) { log("The host body can't leave without you — and the wasted step costs a second."); endMoment(false); return; }
+      if (S.chest && nx === S.chest.x && ny === S.chest.y) { log("The host's hands fumble the chest. Yours could open it — its can't. The fumble costs a second."); endMoment(false); return; }
+      var e = enemyAt(nx, ny);
+      if (e && e !== h) { hostMelee(e); return; }
+      h.x = nx; h.y = ny;
+      endMoment(false);
     }
-  }
-  // visible grid lines
-  ctx.strokeStyle='rgba(150,150,205,0.22)'; ctx.lineWidth=1; ctx.beginPath();
-  for(let x=0;x<=COLS;x++){ ctx.moveTo(x*TILE+0.5,0); ctx.lineTo(x*TILE+0.5,ROWS*TILE); }
-  for(let y=0;y<=ROWS;y++){ ctx.moveTo(0,y*TILE+0.5); ctx.lineTo(COLS*TILE,y*TILE+0.5); }
-  ctx.stroke();
-  // doors
-  drawSprite('doorIn', G.entrance.x*TILE, G.entrance.y*TILE);
-  drawSprite('doorOut', G.exit.x*TILE, G.exit.y*TILE);
-  if(blink){ ctx.fillStyle='rgba(255,210,62,0.18)'; ctx.fillRect(G.exit.x*TILE,G.exit.y*TILE,TILE,TILE); }
-  // chest
-  if(G.chest){
-    drawSprite('chest', G.chest.x*TILE, G.chest.y*TILE);
-    if(G.chest.opened){ ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(G.chest.x*TILE,G.chest.y*TILE,TILE,TILE); }
-  }
-  // teleport targeting
-  if(G.targeting){
-    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++)
-      if(teleportValid(x,y)){ ctx.fillStyle='rgba(255,125,217,0.20)'; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
-    ctx.strokeStyle='#ff7dd9'; ctx.lineWidth=3;
-    ctx.strokeRect(G.tc.x*TILE+1.5, G.tc.y*TILE+1.5, TILE-3, TILE-3);
-  }
-  // enemies
-  for(const e of G.enemies){
-    drawSprite(e.skin, e.x*TILE, e.y*TILE, e.poisoned? '#57cc4e' : null, (e.skin==='giant'||e.boss)?1.5:1);
-    if(G.possessed===e){
-      ctx.fillStyle='rgba(176,110,232,0.35)'; ctx.fillRect(e.x*TILE,e.y*TILE,TILE,TILE);
-      ctx.strokeStyle='#b06ee8'; ctx.lineWidth=2; ctx.strokeRect(e.x*TILE+1,e.y*TILE+1,TILE-2,TILE-2);
+    function hostMelee(e) {
+      var dmg = strength();
+      e.hp -= dmg;
+      e.flashUntil = performance.now() + 160;
+      floater(e.x, e.y, "-" + fmtNum(dmg), "#b06ee8");
+      SFX.swing(); SFX.hit();
+      if (e.hp <= 0) { killEnemy(e); log("Your host tears down a fellow guard!"); }
+      else log("Your host strikes a guard for " + dmg + ".");
+      endMoment(false);
     }
-    // hp bar
-    ctx.fillStyle='#3d0a10'; ctx.fillRect(e.x*TILE+4, e.y*TILE-7, TILE-8, 4);
-    ctx.fillStyle='#57cc4e'; ctx.fillRect(e.x*TILE+4, e.y*TILE-7, (TILE-8)*clamp(e.hp/e.maxhp,0,1), 4);
-    if(e.hp<=1.5 && e.hp<e.maxhp){ ctx.fillStyle='#7dff8a'; ctx.font='bold 11px monospace'; ctx.fillText('+', e.x*TILE+TILE-10, e.y*TILE+10); }
-  }
-  // player
-  const possessing = G.possessed && G.enemies.includes(G.possessed);
-  ctx.save();
-  if(G.invis>0 && !possessing) ctx.globalAlpha=0.35;
-  if(possessing) ctx.globalAlpha=0.55;
-  if(G.face==='left'){ ctx.translate((G.px+1)*TILE, G.py*TILE); ctx.scale(-1,1); ctx.translate(-G.px*TILE, -G.py*TILE); }
-  drawSprite(G.power>0?'playerPower':'player', G.px*TILE, G.py*TILE);
-  ctx.restore();
-  if(possessing){ ctx.fillStyle='#b06ee8'; ctx.font='bold 13px monospace'; ctx.fillText('z', G.px*TILE+TILE-9, G.py*TILE+9); }
-  if(G.poisoned){ ctx.fillStyle='rgba(87,204,78,0.30)'; ctx.fillRect(G.px*TILE, G.py*TILE, TILE, TILE); }
-  if(G.clone){ drawSprite('player', G.clone.x*TILE, G.clone.y*TILE, '#b06ee8'); ctx.fillStyle='#b06ee8'; ctx.font='bold 11px monospace'; ctx.fillText('HP '+G.clone.hp, G.clone.x*TILE+2, G.clone.y*TILE-4); }
-}
+    function endPossession(msg) {
+      if (S.host) { S.host.possessed = false; S.host = null; }
+      S.fx.possess = 0;
+      if (msg) log(msg);
+    }
+    function killEnemy(e, credit) {
+      S.enemies.splice(S.enemies.indexOf(e), 1);
+      S.kills++;
+      SFX.kill();
+      if (S.host === e) { S.host = null; S.fx.possess = 0; }
+      if (credit === false || S.over) return;
+      // Blood gauntlets: every kill pours 20 HP back into you.
+      if (S.weapon === "gauntlets") {
+        var gain = Math.min(20, maxHP() - S.hp);
+        if (gain > 0) { S.hp += gain; floater(S.px, S.py, "+" + gain + " HP", "#ff8a80"); }
+      }
+      if (e.boss) grantBossWeapon(e);
+    }
+    function grantBossWeapon(e) {
+      var wid = BOSS_WEAPON[e.type];
+      if (!wid) return;
+      if (!hasWeapon(wid)) {
+        S.weaponsOwned.push(wid);
+        S.weapon = wid;
+        log(BOSS_NAMES[e.type] + " falls! You claim the " + WEAPONS[wid].name + " — now equipped. " + WEAPONS[wid].desc);
+        buildWeaponPanel();
+        updateHUD();
+      } else {
+        S.mana = MAXMANA;
+        log(BOSS_NAMES[e.type] + " falls! Its weapon is already yours — its fading power refills your mana instead.");
+      }
+    }
 
-// ---------- HUD ----------
-let selUp=null, selDown=null, selLabel=null;
-function buildSelector(){
-  const wrap = document.getElementById('selector');
-  selUp = document.createElement('button'); selUp.className='selbtn'; selUp.type='button'; selUp.textContent='\u25B2';
-  selLabel = document.createElement('button'); selLabel.className='ab'; selLabel.type='button'; selLabel.style.flex='1';
-  selDown = document.createElement('button'); selDown.className='selbtn'; selDown.type='button'; selDown.textContent='\u25BC';
-  selUp.addEventListener('pointerdown', e=>{ e.preventDefault(); cycleSel(-1); });
-  selDown.addEventListener('pointerdown', e=>{ e.preventDefault(); cycleSel(1); });
-  selLabel.addEventListener('pointerdown', e=>{ e.preventDefault(); if(G) cast(G.sel); });
-  wrap.appendChild(selUp); wrap.appendChild(selLabel); wrap.appendChild(selDown);
-}
-function cycleSel(d){ if(!G||G.over) return; let n = G.sel; do { n = (n + d + ABILITIES.length) % ABILITIES.length; } while(n===5 && !G.weapons.crown); G.sel = n; sfx.step(); updateHUD(); draw(); }
-function updateSelector(){
-  if(!selLabel||!G) return;
-  const i = G.sel, ab = ABILITIES[i];
-  let label = ab.name, extra = ab.cost+' mana \u00B7 '+ab.desc, active = false;
-  if(i===0&&G.power>0){ label='POWER ('+G.power+')'; active=true; }
-  if(i===1&&G.invis>0){ label='INVIS ('+G.invis+')'; active=true; }
-  if(i===4&&G.possessed){ label='POSSESS ('+G.possess+')'; extra='tap to release'; active=true; }
-  if(i===2&&G.targeting){ label='TELEPORTING\u2026'; extra='pick a tile'; }
-  selLabel.innerHTML = '<b>'+(i+1)+' '+label+'</b>'+extra;
-  selLabel.classList.toggle('active', active);
-  selLabel.classList.toggle('targeting', i===2&&G.targeting);
-  const canAfford = G.mana>=ab.cost || (i===2&&G.targeting) || (i===4&&!!G.possessed);
-  selLabel.disabled = !canAfford;
-}
-function updateHUD(){
-  if(!G) return;
-  document.getElementById('hpnum').textContent = G.hp+'/'+G.maxhp+(G.poisoned?' POISONED':'');
-  document.getElementById('hpfill').style.width = clamp(G.hp/G.maxhp*100,0,100)+'%';
-  document.getElementById('mpnum').textContent = Math.floor(G.mana)+'/'+G.maxmana;
-  document.getElementById('mpfill').style.width = clamp(G.mana/G.maxmana*100,0,100)+'%';
-  document.getElementById('roomnum').textContent = G.room;
-  document.getElementById('stattime').textContent = G.time;
-  document.getElementById('statkills').textContent = G.kills;
-  const wlist = [G.weapons.bow?'Bow':null, G.weapons.blacksword?'Black Sword':null, G.weapons.crown?'Duplication Crown':null, G.weapons.gauntlets?'Blood Gauntlets':null].filter(Boolean);
-  document.getElementById('statweapons').textContent = wlist.length? ' \u00B7 WEAPONS: '+wlist.join(', ') : '';
-  const icons = { helmet:'\uD83E\uDE96', chest:'\uD83E\uDD7A', legs:'\uD83D\uDC56', arms:'\uD83E\uDDE4' };
-  for(const s of SLOTS){
-    const el = document.getElementById('slot-'+s), set = G.armor[s];
-    el.className = 'slot'+(set?' '+set:'');
-    el.style.opacity = set? '1':'0.35';
-    el.title = s+(set? ' \u2014 '+SETNAME[set]+' active':' \u2014 none active')+' \u00B7 tap to change';
-    el.textContent = icons[s];
-  }
-  updateSelector();
-}
+    /* ================= Enemy AI ================= */
+    function passableFor(e, x, y, targetEnt) {
+      if (!inBounds(x, y) || isWall(x, y)) return false;
+      if (S.chest && x === S.chest.x && y === S.chest.y) return false;
+      if (x === S.exit.x && y === S.exit.y) return false;
+      if (x === S.entrance.x && y === S.entrance.y) return false;
+      var occ = enemyAt(x, y);
+      if (occ && occ !== e && occ !== targetEnt) return false;
+      if (!(targetEnt && targetEnt.isPlayer) && x === S.px && y === S.py) return false;
+      if (S.dup && x === S.dup.x && y === S.dup.y && !(targetEnt && targetEnt.isDup)) return false;
+      if (targetEnt && !targetEnt.isPlayer && occ !== targetEnt && x === targetEnt.x && y === targetEnt.y) return false;
+      return true;
+    }
+    function bfsStep(e, tx, ty, targetEnt) {
+      var prev = new Map(), q = [[e.x, e.y]];
+      prev.set(key(e.x, e.y), null);
+      while (q.length) {
+        var cur = q.shift(), cx = cur[0], cy = cur[1];
+        if (cx === tx && cy === ty) break;
+        var dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        for (var i = 0; i < 4; i++) {
+          var nx = cx + dirs[i][0], ny = cy + dirs[i][1], k = key(nx, ny);
+          if (prev.has(k)) continue;
+          if (!passableFor(e, nx, ny, targetEnt)) continue;
+          prev.set(k, cur); q.push([nx, ny]);
+        }
+      }
+      if (!prev.has(key(tx, ty))) return null;
+      var node = [tx, ty], path = [];
+      while (node) { path.push(node); node = prev.get(key(node[0], node[1])); }
+      path.reverse();
+      return path.length > 1 ? path[1] : null;
+    }
 
-// ---------- input ----------
-const KEYDIRS = { ArrowUp:'up', KeyW:'up', ArrowDown:'down', KeyS:'down', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right' };
-document.addEventListener('keydown', e=>{
-  if(document.querySelector('.overlay.show')){
-    if(e.code==='Escape'){ document.getElementById('helpoverlay').classList.remove('show'); }
-    return;
-  }
-  if(!G) return;
-  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
-  if(G.targeting){
-    if(e.code==='Escape'){ G.targeting=false; updateHUD(); draw(); return; }
-    if(e.code==='Enter'||e.code==='Space'){ confirmTeleport(G.tc.x, G.tc.y); return; }
-    if(KEYDIRS[e.code]){ moveCursor(DIRS[KEYDIRS[e.code]]); return; }
-    return;
-  }
-  if(KEYDIRS[e.code]) tryMove(KEYDIRS[e.code]);
-  else if(e.code==='Space') attackBtn();
-  else if(e.code==='KeyE') actionBtn();
-  else if(e.code==='Period'||e.code==='KeyZ') waitBtn();
-  else if(e.code.startsWith('Digit')){ const n=+e.code.slice(5); if(n>=1&&n<=6) cast(n-1); }
-});
-document.querySelectorAll('.dbtn').forEach(b=>{
-  b.addEventListener('pointerdown', e=>{ e.preventDefault(); if(G) tryMove(b.dataset.dir); });
-});
-document.getElementById('atkbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); attackBtn(); });
-document.getElementById('actbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); actionBtn(); });
-document.getElementById('waitbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); waitBtn(); });
-cv.addEventListener('pointerdown', e=>{
-  if(!G||G.over) return;
-  const r = cv.getBoundingClientRect();
-  const tx = Math.floor((e.clientX-r.left)*COLS/r.width), ty = Math.floor((e.clientY-r.top)*ROWS/r.height);
-  if(G.targeting){ confirmTeleport(tx,ty); return; }
-  if(G.chest && !G.chest.opened && tx===G.chest.x&&ty===G.chest.y && manh(G.chest,{x:G.px,y:G.py})<=1){ actionBtn(); return; }
-  const dx = tx-G.px, dy = ty-G.py;
-  if(Math.abs(dx)+Math.abs(dy)===1) tryMove(dx===1?'right':dx===-1?'left':dy===1?'down':'up');
-});
-document.getElementById('helpbtn').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.add('show'));
-document.getElementById('helpclose').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.remove('show'));
-document.getElementById('restartbtn').addEventListener('click', ()=>{
-  document.getElementById('overoverlay').classList.remove('show'); newGame();
-});
-setInterval(()=>{ blink=!blink; if(G&&!G.over) draw(); }, 450);
-document.getElementById('soundbtn').addEventListener('click', function(){ SOUND_ON=!SOUND_ON; this.textContent = SOUND_ON?'SOUND ON':'SOUND OFF'; if(SOUND_ON) sfx.cast(); });
-for(const s of SLOTS) document.getElementById('slot-'+s).addEventListener('pointerdown', e=>{ e.preventDefault(); cycleArmor(s); });
-buildSelector();
-newGame();
+    function perceiveTarget(e) {
+      if (S.host) return { x: S.host.x, y: S.host.y, ent: S.host };
+      // The demon sees straight through invisibility; nobody else does.
+      var canSeePlayer = S.fx.invis <= 0 || (e && e.type === "demon");
+      if (S.dup) {
+        // your duplicate is solid and visible — it draws blades meant for you
+        if (!canSeePlayer) return { x: S.dup.x, y: S.dup.y, ent: S.dup };
+        if (e && manhattan(e.x, e.y, S.dup.x, S.dup.y) <= manhattan(e.x, e.y, S.px, S.py)) return { x: S.dup.x, y: S.dup.y, ent: S.dup };
+      }
+      if (canSeePlayer) return { x: S.px, y: S.py, ent: { isPlayer: true, x: S.px, y: S.py } };
+      return null;
+    }
+    function enemyAttack(e, target) {
+      var dmg = e.dmg || 1;
+      if (target.ent.isPlayer) {
+        S.hp -= dmg;
+        S.flashUntil = performance.now() + 200;
+        floater(S.px, S.py, "-" + dmg, "#ff5147");
+        SFX.hurt();
+        if (e.type === "giant") log("The giant's club slams you! −2 HP.");
+        else if (e.type === "knight") {
+          if (!S.poisoned) { S.poisoned = true; log("The Black Knight's cursed blade slams you! −2 HP — and its poison burns in the wound: −1 HP every second until you cast Heal."); }
+          else log("The Black Knight slams you again! −2 HP, and the poison keeps burning.");
+        }
+        else if (e.type === "snakeling") {
+          if (!S.poisoned) { S.poisoned = true; log("The snakeling bites you — poisoned! −1 HP every second until you cast Heal."); }
+          else log("The snakeling bites you again! −1 HP, and the poison keeps burning.");
+        }
+        else if (e.type === "demon") log("The demon rakes you with burning claws! −1 HP.");
+        else if (e.type === "doupling") log("The Doupling batters you with doubled fists! −1 HP.");
+        else if (e.type === "copy") log("A Doupling copy batters you! −1 HP.");
+        else log("A guard's blade finds you! −1 HP.");
+        if (S.hp <= 0) { gameOver(); }
+      } else if (target.ent.isDup) {
+        S.dup.hp -= dmg;
+        S.dup.flashUntil = performance.now() + 160;
+        floater(S.dup.x, S.dup.y, "-" + dmg, "#ff5147");
+        SFX.hit();
+        if (S.dup.hp <= 0) { S.dup = null; log("The " + (ENEMY_NAMES[e.type] || "guard") + " shatters your duplicate into mana sparks!"); }
+        else log("A " + (ENEMY_NAMES[e.type] || "guard") + " strikes your duplicate! −" + dmg + " HP.");
+      } else {
+        target.ent.hp -= dmg;
+        target.ent.flashUntil = performance.now() + 160;
+        floater(target.ent.x, target.ent.y, "-" + dmg, "#ff5147");
+        SFX.hit();
+        log("A " + (ENEMY_NAMES[e.type] || "guard") + " strikes your possessed host! −" + dmg + " HP.");
+        if (target.ent.hp <= 0) {
+          killEnemy(target.ent, false);
+          endPossession("Your host was slain — you snap back into your own skin, unharmed.");
+        }
+      }
+    }
+    function enemyShoot(e, target) {
+      var dmg = e.dmg || 1;
+      SFX.swing();
+      if (target.ent.isPlayer) {
+        S.hp -= dmg;
+        S.flashUntil = performance.now() + 200;
+        floater(S.px, S.py, "-" + dmg, "#ff5147");
+        SFX.hurt();
+        log("The Master Archer's arrow streaks across the room and finds you! −" + dmg + " HP.");
+        if (S.hp <= 0) { gameOver(); }
+      } else if (target.ent.isDup) {
+        S.dup.hp -= dmg;
+        S.dup.flashUntil = performance.now() + 160;
+        floater(S.dup.x, S.dup.y, "-" + dmg, "#ff5147");
+        SFX.hit();
+        if (S.dup.hp <= 0) { S.dup = null; log("An arrow shatters your duplicate into mana sparks!"); }
+        else log("An arrow strikes your duplicate! −" + dmg + " HP.");
+      } else {
+        target.ent.hp -= dmg;
+        target.ent.flashUntil = performance.now() + 160;
+        floater(target.ent.x, target.ent.y, "-" + dmg, "#ff5147");
+        SFX.hit();
+        log("The Master Archer shoots your possessed host! −" + dmg + " HP.");
+        if (target.ent.hp <= 0) {
+          killEnemy(target.ent, false);
+          endPossession("Your host was slain — you snap back into your own skin, unharmed.");
+        }
+      }
+    }
+    function enemyTakeTurn(e) {
+      // Speeds: giant acts once per 2 seconds, guard 1×/s, snakeling & black knight 3×/s.
+      if (e.type === "giant") {
+        if (e.slowSkip) { e.slowSkip = false; return; }
+        e.slowSkip = true;
+      }
+      var actions = (e.type === "snakeling" || e.type === "knight") ? 3 : 1;
+
+      // Demon boss: every 3 seconds it teleports in close to its prey.
+      if (e.type === "demon") {
+        if (e.teleportCd == null) e.teleportCd = 2;
+        e.teleportCd--;
+        if (e.teleportCd <= 0) {
+          e.teleportCd = 3;
+          var dt = perceiveTarget(e);
+          if (dt && demonTeleport(e, dt)) {
+            if (manhattan(e.x, e.y, dt.x, dt.y) === 1) enemyAttack(e, dt);
+            return;
+          }
+        }
+      }
+      // Doupling prime: splits off a 2 HP copy every 3 seconds.
+      if (e.type === "doupling") {
+        e.dupTimer = (e.dupTimer || 0) + 1;
+        if (e.dupTimer >= 3) { e.dupTimer = 0; spawnCopy(e); }
+      }
+
+      // --- self-preservation: retreat & heal at low HP ---
+      // Bosses never retreat and never regain health.
+      if (!e.boss) {
+        if (e.hp <= e.max * 0.4) e.retreating = true;
+        if (e.retreating && e.hp >= e.max * 0.75) e.retreating = false;
+        if (e.retreating) {
+          e.hp = Math.min(e.max, e.hp + 0.5);
+          floater(e.x, e.y, "+0.5", "#43d17c");
+          for (var r = 0; r < actions; r++) retreatStep(e);
+          return;
+        }
+      }
+
+      // Master archer boss: shoots from up to 4 squares away instead of closing in.
+      if (e.type === "archer") {
+        var at = perceiveTarget(e);
+        if (!at) { wanderStep(e); return; }
+        if (manhattan(e.x, e.y, at.x, at.y) <= 4) { enemyShoot(e, at); return; }
+        var astep = bfsStep(e, at.x, at.y, at.ent);
+        if (astep) { e.x = astep[0]; e.y = astep[1]; }
+        return;
+      }
+
+      for (var a = 0; a < actions; a++) {
+        if (S.over || S.enemies.indexOf(e) === -1 || e === S.host) return;
+        var target = perceiveTarget(e);
+        if (!target) { wanderStep(e); continue; }
+        var d = manhattan(e.x, e.y, target.x, target.y);
+        if (d === 1) { enemyAttack(e, target); return; } // one attack per second, extra speed is movement
+        var step = bfsStep(e, target.x, target.y, target.ent);
+        if (step) { e.x = step[0]; e.y = step[1]; }
+      }
+    }
+    function demonTeleport(e, t) {
+      var opts = [];
+      for (var x = 0; x < COLS; x++) for (var y = 0; y < ROWS; y++) {
+        var d = manhattan(x, y, t.x, t.y);
+        if (d < 2 || d > 3) continue;
+        if (!passableFor(e, x, y, null)) continue;
+        opts.push([x, y]);
+      }
+      if (!opts.length) return false;
+      var pick = opts[randInt(0, opts.length - 1)];
+      e.x = pick[0]; e.y = pick[1];
+      floater(e.x, e.y, "BLINK!", "#ff8a80");
+      SFX.spell();
+      return true;
+    }
+    function spawnCopy(prime) {
+      var copies = 0;
+      S.enemies.forEach(function (e) { if (e.type === "copy") copies++; });
+      if (copies >= 4) return; // the room can only hold so many of him
+      var dirs = [[1,0],[-1,0],[0,1],[0,-1]], opts = [];
+      for (var i = 0; i < 4; i++) {
+        var nx = prime.x + dirs[i][0], ny = prime.y + dirs[i][1];
+        if (passableFor(prime, nx, ny, null)) opts.push([nx, ny]);
+      }
+      if (!opts.length) return;
+      var pick = opts[randInt(0, opts.length - 1)];
+      S.enemies.push({ x: pick[0], y: pick[1], hp: 2, max: 2, type: "copy", dmg: 1, retreating: false, possessed: false, flashUntil: 0, slowSkip: false });
+      floater(pick[0], pick[1], "SPLIT!", "#7fd4ff");
+      log("The Doupling splits — a copy peels off with 2 HP! Kill the prime to stop them coming.");
+    }
+    // Black-sword poison burning in enemies: −1 HP per second until they fall.
+    function poisonTickEnemies() {
+      var snap = S.enemies.slice();
+      for (var i = 0; i < snap.length; i++) {
+        var e = snap[i];
+        if (S.enemies.indexOf(e) === -1 || !e.poisoned) continue;
+        e.hp -= 1;
+        e.flashUntil = performance.now() + 160;
+        floater(e.x, e.y, "PSN -1", "#9ed13f");
+        if (e.hp <= 0) { killEnemy(e); log(capName(e) + " succumbs to the black sword's poison!"); }
+        if (S.over) return;
+      }
+    }
+    // Your duplicate (Duplicate spell): strikes an adjacent enemy for your
+    // strength, else paths toward the nearest one.
+    function dupAct() {
+      var d = S.dup;
+      if (!d || !S.enemies.length) return;
+      var adj = adjacentEnemies(d.x, d.y);
+      if (adj.length) {
+        var t = adj[0], dmg = strength();
+        t.hp -= dmg;
+        t.flashUntil = performance.now() + 160;
+        floater(t.x, t.y, "-" + fmtNum(dmg), "#7fd4ff");
+        SFX.hit();
+        if (t.hp <= 0) { killEnemy(t); log("Your duplicate strikes down the " + (ENEMY_NAMES[t.type] || "guard") + "!"); }
+        return;
+      }
+      var best = null, bestD = 1e9;
+      S.enemies.forEach(function (e) { var dd = manhattan(d.x, d.y, e.x, e.y); if (dd < bestD) { bestD = dd; best = e; } });
+      if (best) {
+        var step = bfsStep({ x: d.x, y: d.y }, best.x, best.y, best);
+        if (step) { d.x = step[0]; d.y = step[1]; }
+      }
+    }
+    function enemiesAct() {
+      var snapshot = S.enemies.slice();
+      for (var i = 0; i < snapshot.length; i++) {
+        var e = snapshot[i];
+        if (S.enemies.indexOf(e) === -1) continue; // died this phase
+        if (e === S.host) continue;                  // you are driving it
+        if (S.over) return;
+        enemyTakeTurn(e);
+      }
+    }
+    function retreatStep(e) {
+      var best = null, bestD = manhattan(e.x, e.y, S.px, S.py);
+      var dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      for (var i = 0; i < 4; i++) {
+        var nx = e.x + dirs[i][0], ny = e.y + dirs[i][1];
+        if (!passableFor(e, nx, ny, null)) continue;
+        if (nx === S.px && ny === S.py) continue;
+        var d = manhattan(nx, ny, S.px, S.py);
+        if (d > bestD) { bestD = d; best = [nx, ny]; }
+      }
+      if (best) { e.x = best[0]; e.y = best[1]; }
+    }
+    function wanderStep(e) {
+      if (Math.random() < 0.45) return;
+      var dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      var d = dirs[randInt(0, 3)];
+      var nx = e.x + d[0], ny = e.y + d[1];
+      if (passableFor(e, nx, ny, null) && !(nx === S.px && ny === S.py)) { e.x = nx; e.y = ny; }
+    }
+
+    function gameOver() {
+      S.over = true;
+      SFX.kill();
+      document.getElementById("overRoom").textContent = S.room;
+      document.getElementById("overRooms").textContent = S.room;
+      document.getElementById("overKills").textContent = S.kills;
+      document.getElementById("overTime").textContent = S.moments + "s";
+      document.getElementById("overOverlay").className = "overlay show";
+    }
+</script>
+<script>
+    "use strict";
+    /* ================= Rendering ================= */
+    var canvas = document.getElementById("board");
+    var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    function drawSprite(map, pal, tx, ty, alpha, flip) {
+      ctx.save();
+      ctx.globalAlpha = alpha == null ? 1 : alpha;
+      var ox = tx * TILE, oy = ty * TILE;
+      if (flip) { ctx.translate(ox + TILE, oy); ctx.scale(-1, 1); ox = 0; oy = 0; }
+      for (var r = 0; r < SPR; r++) {
+        var row = map[r];
+        for (var c = 0; c < SPR; c++) {
+          var ch = row[c];
+          if (ch === "." || !pal[ch]) continue;
+          ctx.fillStyle = pal[ch];
+          ctx.fillRect(ox + c * SCALE, oy + r * SCALE, SCALE, SCALE);
+        }
+      }
+      ctx.restore();
+    }
+    function drawDoor(tx, ty, exit) {
+      var x = tx * TILE, y = ty * TILE;
+      ctx.fillStyle = exit ? "#3d2f10" : "#241a10";
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = exit ? "#8a5a1e" : "#6e451c";
+      ctx.fillRect(x + 8, y + 4, TILE - 16, TILE - 4);
+      ctx.fillStyle = exit ? "#a8742a" : "#855626";
+      ctx.fillRect(x + 12, y + 8, TILE - 24, TILE - 10);
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.fillRect(x + (TILE / 2) - 1, y + 8, 2, TILE - 10);
+      ctx.fillStyle = "#f2b134";
+      ctx.fillRect(x + TILE - 18, y + TILE / 2 - 2, 5, 5);
+      if (exit) {
+        var pulse = 0.55 + 0.35 * Math.sin(performance.now() / 300);
+        ctx.strokeStyle = "rgba(242,177,52," + pulse.toFixed(2) + ")";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 5, y + 3, TILE - 10, TILE - 6);
+      }
+    }
+    function drawWall(tx, ty) {
+      var x = tx * TILE, y = ty * TILE;
+      ctx.fillStyle = "#232842";
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = "#2d3358";
+      ctx.fillRect(x + 2, y + 2, TILE - 4, 12);
+      ctx.fillRect(x + 2, y + 26, 20, 12);
+      ctx.fillRect(x + 26, y + 26, 20, 12);
+      ctx.fillStyle = "#1a1e33";
+      ctx.fillRect(x, y + TILE - 3, TILE, 3);
+    }
+    function drawVitals() {
+      var top = ROWS * TILE; // band sits below the room, at the bottom of the square
+      ctx.save();
+      ctx.fillStyle = "#0d1020";
+      ctx.fillRect(0, top, canvas.width, HDR);
+      ctx.fillStyle = "#2c3557";
+      ctx.fillRect(0, top, canvas.width, 2);
+      drawBar(top + 4, S.hp, maxHP(), "#e5484d", "#c93a3f", "HP", Math.max(0, Math.ceil(S.hp)) + "/" + maxHP());
+      drawBar(top + 23, S.mana, MAXMANA, "#3fa9f5", "#2f8cd6", "MANA", Math.floor(S.mana) + "/" + MAXMANA);
+      ctx.restore();
+    }
+    function drawBar(y, val, max, c1, c2, label, numText) {
+      ctx.font = "8px 'Press Start 2P', monospace";
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#9aa5c4";
+      ctx.fillText(label, 8, y + 7);
+      var bx = 66, bw = 446, bh = 13;
+      ctx.fillStyle = "#0a0c16";
+      ctx.fillRect(bx, y, bw, bh);
+      ctx.strokeStyle = "#2c3557";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx + 1, y + 1, bw - 2, bh - 2);
+      var pct = Math.max(0, Math.min(1, val / max));
+      var fw = Math.floor((bw - 4) * pct);
+      if (fw > 0) {
+        ctx.fillStyle = c1;
+        ctx.fillRect(bx + 2, y + 2, fw, bh - 4);
+        ctx.fillStyle = c2;
+        for (var sx = bx + 12; sx < bx + 2 + fw; sx += 12) ctx.fillRect(sx, y + 2, 2, bh - 4);
+      }
+      ctx.fillStyle = "#e8ecf7";
+      ctx.textAlign = "right";
+      ctx.fillText(numText, canvas.width - 8, y + 7);
+    }
+    function render(now) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawVitals();
+      ctx.save();
+      var x, y;
+      // floor + visible grid
+      for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) {
+        if (isWall(x, y)) continue;
+        ctx.fillStyle = ((x + y) % 2 === 0) ? "#181c2e" : "#141828";
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      }
+      ctx.strokeStyle = "rgba(160,175,220,.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (x = 0; x <= COLS; x++) { ctx.moveTo(x * TILE + .5, 0); ctx.lineTo(x * TILE + .5, ROWS * TILE); }
+      for (y = 0; y <= ROWS; y++) { ctx.moveTo(0, y * TILE + .5); ctx.lineTo(COLS * TILE, y * TILE + .5); }
+      ctx.stroke();
+      // walls & doors
+      S.walls.forEach(function (k) { var p = k.split(","); drawWall(+p[0], +p[1]); });
+      drawDoor(S.entrance.x, S.entrance.y, false);
+      drawDoor(S.exit.x, S.exit.y, true);
+      // teleport targeting highlight
+      if (S.targeting === "teleport") {
+        for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) {
+          var d = Math.max(Math.abs(x - S.px), Math.abs(y - S.py));
+          if (d > 0 && d <= SPELLS.teleport.range && !isWall(x, y) && !enemyAt(x, y) &&
+              !(S.chest && x === S.chest.x && y === S.chest.y) && !(x === S.exit.x && y === S.exit.y)) {
+            ctx.fillStyle = "rgba(63,169,245,.20)";
+            ctx.fillRect(x * TILE + 2, y * TILE + 2, TILE - 4, TILE - 4);
+            ctx.strokeStyle = "rgba(143,214,255,.5)";
+            ctx.strokeRect(x * TILE + 2.5, y * TILE + 2.5, TILE - 5, TILE - 5);
+          }
+        }
+      }
+      // chest
+      if (S.chest) drawSprite(S.chest.opened ? CHEST_OPEN_MAP : CHEST_MAP, CHEST_PAL, S.chest.x, S.chest.y, 1, false);
+      // enemies
+      S.enemies.forEach(function (e) {
+        var map = e.type === "snakeling" ? SNAKE_MAP : (e.type === "archer" ? PLAYER_MAP : ENEMY_MAP);
+        var pal = e.possessed ? HOST_PAL : (e.type === "giant" ? GIANT_PAL : (e.type === "snakeling" ? SNAKE_PAL : (e.type === "demon" ? DEMON_PAL : (e.type === "knight" ? KNIGHT_PAL : ((e.type === "doupling" || e.type === "copy") ? DOUPLING_PAL : (e.type === "archer" ? ARCHER_PAL : ENEMY_PAL))))));
+        if (e.type === "giant" || e.boss) {
+          // giants and bosses loom larger than a single tile
+          var cxp = e.x * TILE + TILE / 2, cyp = e.y * TILE + TILE / 2;
+          ctx.save();
+          ctx.translate(cxp, cyp); ctx.scale(1.35, 1.35); ctx.translate(-cxp, -cyp);
+          drawSprite(map, pal, e.x, e.y, 1, false);
+          ctx.restore();
+        } else {
+          drawSprite(map, pal, e.x, e.y, 1, false);
+        }
+        if (now < e.flashUntil) {
+          ctx.fillStyle = "rgba(255,80,70,.45)";
+          ctx.fillRect(e.x * TILE + 4, e.y * TILE + 4, TILE - 8, TILE - 8);
+        }
+        if (e.possessed) {
+          var pulse = 2 + Math.sin(now / 200) * 1.2;
+          ctx.strokeStyle = "#b06ee8"; ctx.lineWidth = 2.5;
+          ctx.strokeRect(e.x * TILE + pulse, e.y * TILE + pulse, TILE - pulse * 2, TILE - pulse * 2);
+        }
+        if (e.boss) {
+          var bp = 1.5 + Math.sin(now / 220) * 1;
+          ctx.strokeStyle = "rgba(242,177,52,.9)"; ctx.lineWidth = 2.5;
+          ctx.strokeRect(e.x * TILE + bp, e.y * TILE + bp, TILE - bp * 2, TILE - bp * 2);
+        }
+        if (e.poisoned) {
+          ctx.fillStyle = "#9ed13f";
+          ctx.font = "bold 9px monospace";
+          ctx.textAlign = "left";
+          ctx.fillText("PSN", e.x * TILE + 3, e.y * TILE + TILE - 4);
+        }
+        if (S.targeting === "possess" && !e.possessed) {
+          ctx.strokeStyle = "rgba(176,110,232,.85)"; ctx.lineWidth = 2;
+          ctx.strokeRect(e.x * TILE + 3.5, e.y * TILE + 3.5, TILE - 7, TILE - 7);
+        }
+        // HP bar (bosses show theirs even at full health)
+        if (e.hp < e.max || e.boss) {
+          var w = TILE - 12, pct = Math.max(0, e.hp / e.max);
+          ctx.fillStyle = "#0a0c16"; ctx.fillRect(e.x * TILE + 6, e.y * TILE + 1, w, 5);
+          ctx.fillStyle = e.retreating ? "#43d17c" : "#e5484d";
+          ctx.fillRect(e.x * TILE + 7, e.y * TILE + 2, (w - 2) * pct, 3);
+        }
+        if (e.retreating) {
+          ctx.fillStyle = "#43d17c";
+          ctx.font = "bold 11px monospace";
+          ctx.fillText("+", e.x * TILE + TILE - 13, e.y * TILE + 14);
+        }
+      });
+      // your duplicate (Duplicate spell, Duplication Crown equipped)
+      if (S.dup) {
+        drawSprite(PLAYER_MAP, DUP_PAL, S.dup.x, S.dup.y, 0.92, false);
+        if (now < S.dup.flashUntil) {
+          ctx.fillStyle = "rgba(255,80,70,.45)";
+          ctx.fillRect(S.dup.x * TILE + 4, S.dup.y * TILE + 4, TILE - 8, TILE - 8);
+        }
+        ctx.fillStyle = "#7fd4ff";
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("DUP", S.dup.x * TILE + 3, S.dup.y * TILE + 12);
+        if (S.dup.hp < S.dup.max) {
+          var dw = TILE - 12, dpct = Math.max(0, S.dup.hp / S.dup.max);
+          ctx.fillStyle = "#0a0c16"; ctx.fillRect(S.dup.x * TILE + 6, S.dup.y * TILE + 1, dw, 5);
+          ctx.fillStyle = "#7fd4ff";
+          ctx.fillRect(S.dup.x * TILE + 7, S.dup.y * TILE + 2, (dw - 2) * dpct, 3);
+        }
+      }
+      // player
+      var pAlpha = 1;
+      if (S.host) pAlpha = 0.4; else if (S.fx.invis > 0) pAlpha = 0.35;
+      drawSprite(PLAYER_MAP, PLAYER_PAL, S.px, S.py, pAlpha, S.facing < 0);
+      if (now < S.flashUntil) {
+        ctx.fillStyle = "rgba(255,80,70,.4)";
+        ctx.fillRect(S.px * TILE + 4, S.py * TILE + 4, TILE - 8, TILE - 8);
+      }
+      if (S.host) {
+        ctx.fillStyle = "rgba(232,236,247,.75)";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText("z", S.px * TILE + TILE - 14, S.py * TILE + 13);
+      }
+      if (S.poisoned && !S.over) {
+        ctx.fillStyle = "#9ed13f";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText("PSN", S.px * TILE + 3, S.py * TILE + 12);
+      }
+      // floaters
+      floaters = floaters.filter(function (f) { return now - f.t0 < 900; });
+      floaters.forEach(function (f) {
+        var age = (now - f.t0) / 900;
+        ctx.save();
+        ctx.globalAlpha = 1 - age;
+        ctx.fillStyle = f.color;
+        ctx.font = "bold 13px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(f.text, f.x * TILE + TILE / 2, f.y * TILE + 6 - age * 16);
+        ctx.restore();
+      });
+      // low HP warning frame
+      if (!S.over && S.hp <= 3 && S.hp > 0) {
+        ctx.strokeStyle = "rgba(229,72,77," + (0.4 + 0.3 * Math.sin(now / 250)).toFixed(2) + ")";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(2, 2, canvas.width - 4, ROWS * TILE - 4);
+      }
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    /* ================= HUD ================= */
+    function updateHUD() {
+      document.getElementById("statRoom").textContent = S.room;
+      document.getElementById("statTime").textContent = S.moments + "s";
+      document.getElementById("statKills").textContent = S.kills;
+      document.getElementById("statStr").textContent = "×" + fmtNum(strength());
+      // effect chips
+      var chips = [];
+      var bossE2 = null;
+      S.enemies.forEach(function (e) { if (e.boss) bossE2 = e; });
+      if (bossE2) chips.push('<span class="fx-chip on-boss">BOSS · ' + BOSS_NAMES[bossE2.type].toUpperCase() + ' · ' + Math.max(0, Math.ceil(bossE2.hp)) + '/15 HP</span>');
+      if (S.dup) chips.push('<span class="fx-chip on-invis">DUPLICATE · ' + Math.max(0, Math.ceil(S.dup.hp)) + ' HP</span>');
+      if (S.fx.power > 0) chips.push('<span class="fx-chip on-power">POWER ×3 · ' + S.fx.power + '</span>');
+      if (S.fx.invis > 0) chips.push('<span class="fx-chip on-invis">INVISIBLE · ' + S.fx.invis + '</span>');
+      if (S.fx.possess > 0) chips.push('<span class="fx-chip on-possess">POSSESSING · ' + S.fx.possess + '</span>');
+      if (S.poisoned) chips.push('<span class="fx-chip on-poison">POISONED · HEAL TO CURE</span>');
+      SETS.forEach(function (s) {
+        var n = equippedCount(s);
+        if (n > 0) chips.push('<span class="fx-chip on-set">' + SET_NAMES[s] + ' ' + n + '/4 · ' + setBonusText(s).toUpperCase() + '</span>');
+      });
+      if (speedBonus() > 0) chips.push('<span class="fx-chip">' + (S.speedCredit >= 1 ? "FREE MOVE READY" : "SPEED +" + Math.round(speedBonus() * 100) + "%") + '</span>');
+      document.getElementById("fxRow").innerHTML = chips.join("");
+      // spell buttons
+      document.querySelectorAll(".spell").forEach(function (btn) {
+        var name = btn.getAttribute("data-spell");
+        var sp = SPELLS[name];
+        btn.classList.toggle("cant", S.mana < sp.cost || (name === "duplicate" && S.weapon !== "crown"));
+        btn.classList.toggle("active", (name === "power" && S.fx.power > 0) || (name === "invis" && S.fx.invis > 0) || (name === "possess" && S.fx.possess > 0));
+        btn.classList.toggle("targeting", S.targeting === name);
+        var dur = btn.querySelector(".dur");
+        if (name === "power" && S.fx.power > 0) dur.textContent = S.fx.power + " left";
+        else if (name === "invis" && S.fx.invis > 0) dur.textContent = S.fx.invis + " left";
+        else if (name === "possess" && S.fx.possess > 0) dur.textContent = S.fx.possess + " left";
+        else if (name === "duplicate" && !hasWeapon("crown")) dur.textContent = "LOCKED";
+        else if (name === "duplicate" && S.weapon !== "crown") dur.textContent = "CROWN OFF";
+        else if (name === "duplicate" && S.dup) dur.textContent = "ACTIVE";
+        else dur.textContent = "";
+      });
+      // mana action selector (beside ATTACK) — mirrors the selected spell's state
+      var selName = SPELL_ORDER[selIndex];
+      var selSp = SPELLS[selName];
+      document.getElementById("selName").textContent = SEL_NAMES[selName];
+      document.getElementById("selCost").textContent = selSp.cost + " MP";
+      var sd = "";
+      if (selName === "power" && S.fx.power > 0) sd = S.fx.power + " LEFT";
+      else if (selName === "invis" && S.fx.invis > 0) sd = S.fx.invis + " LEFT";
+      else if (selName === "possess" && S.fx.possess > 0) sd = S.fx.possess + " LEFT";
+      else if (selName === "duplicate" && !hasWeapon("crown")) sd = "LOCKED";
+      else if (selName === "duplicate" && S.weapon !== "crown") sd = "EQUIP CROWN";
+      else if (selName === "duplicate" && S.dup) sd = "ACTIVE";
+      document.getElementById("selDur").textContent = sd;
+      var selBox = document.getElementById("manaSelector");
+      selBox.classList.toggle("cant", S.mana < selSp.cost || (selName === "duplicate" && S.weapon !== "crown"));
+      selBox.classList.toggle("active", (selName === "power" && S.fx.power > 0) || (selName === "invis" && S.fx.invis > 0) || (selName === "possess" && S.fx.possess > 0));
+      selBox.classList.toggle("targeting", S.targeting === selName);
+    }
+
+    function buildArmorPanel() {
+      var panel = document.getElementById("armorPanel");
+      panel.innerHTML = "";
+      // One row per slot: every piece you own for that slot, tap to activate.
+      // Only the active piece counts — that's the build decision.
+      SLOTS.forEach(function (sl) {
+        var row = document.createElement("div");
+        row.className = "equip-row";
+        var lab = document.createElement("span");
+        lab.className = "equip-label px";
+        lab.textContent = SLOT_NAME[sl].toUpperCase();
+        row.appendChild(lab);
+        if (!S.inventory[sl].length) {
+          var none = document.createElement("span");
+          none.className = "equip-none";
+          none.textContent = "— nothing yet —";
+          row.appendChild(none);
+        } else {
+          S.inventory[sl].forEach(function (set) {
+            var b = document.createElement("button");
+            b.className = "opt" + (S.equipped[sl] === set ? " active " + set : "");
+            b.textContent = SET_NAMES[set];
+            b.title = SET_NAMES[set] + " " + SLOT_NAME[sl] + (S.equipped[sl] === set ? " (active)" : " — tap to activate");
+            b.addEventListener("click", function () { equipPiece(set, sl, false); });
+            row.appendChild(b);
+          });
+        }
+        panel.appendChild(row);
+      });
+      // Set progress: equipped pieces per set and the bonus they currently give.
+      SETS.forEach(function (s) {
+        var row = document.createElement("div");
+        row.className = "set-summary";
+        var nm = document.createElement("span");
+        nm.className = "armor-name px " + s;
+        nm.textContent = SET_NAMES[s];
+        row.appendChild(nm);
+        var slots = document.createElement("span");
+        slots.className = "slots";
+        SLOTS.forEach(function (sl) {
+          var d = document.createElement("span");
+          d.className = "slot" + (S.equipped[sl] === s ? " owned " + s : "");
+          d.textContent = SLOT_LETTER[sl];
+          d.title = SET_NAMES[s] + " " + SLOT_NAME[sl] + (S.equipped[sl] === s ? " (active)" : (hasPiece(s, sl) ? " (owned, inactive)" : ""));
+          slots.appendChild(d);
+        });
+        row.appendChild(slots);
+        var bonus = document.createElement("span");
+        var n = equippedCount(s);
+        bonus.className = "armor-bonus" + (n > 0 ? " on" : "");
+        bonus.textContent = n === 0 ? SET_BONUS[s] + " at 4/4" : (n === 4 ? "FULL SET: " + setBonusText(s) : n + "/4 active: " + setBonusText(s));
+        row.appendChild(bonus);
+        panel.appendChild(row);
+      });
+    }
+
+    function buildWeaponPanel() {
+      var panel = document.getElementById("weaponPanel");
+      panel.innerHTML = "";
+      // One row of weapons: owned ones are buttons (tap to equip — free,
+      // a decision not a move), locked ones name the boss that drops them.
+      var row = document.createElement("div");
+      row.className = "equip-row";
+      var lab = document.createElement("span");
+      lab.className = "equip-label px";
+      lab.textContent = "EQUIP";
+      row.appendChild(lab);
+      WEAPON_ORDER.forEach(function (id) {
+        if (hasWeapon(id)) {
+          var b = document.createElement("button");
+          b.className = "opt" + (S.weapon === id ? " active weapon" : "");
+          b.textContent = WEAPONS[id].short;
+          b.title = WEAPONS[id].name + (S.weapon === id ? " (equipped)" : " — tap to equip");
+          b.addEventListener("click", function () { equipWeapon(id); });
+          row.appendChild(b);
+        } else {
+          var sp = document.createElement("span");
+          sp.className = "opt locked";
+          sp.textContent = WEAPONS[id].short;
+          sp.title = "Locked — defeat " + BOSS_NAMES[WEAPONS[id].boss] + " (boss rooms: every 5th) to win it";
+          row.appendChild(sp);
+        }
+      });
+      panel.appendChild(row);
+      var desc = document.createElement("div");
+      desc.className = "weapon-desc";
+      var bEl = document.createElement("b");
+      bEl.textContent = WEAPONS[S.weapon].name;
+      desc.appendChild(bEl);
+      desc.appendChild(document.createTextNode(" — " + WEAPONS[S.weapon].desc));
+      panel.appendChild(desc);
+    }
+    // Make a weapon active. Free — it's a decision, not a move.
+    function equipWeapon(id) {
+      if (!hasWeapon(id) || S.weapon === id) return;
+      S.weapon = id;
+      log(WEAPONS[id].name + " equipped. " + WEAPONS[id].desc);
+      buildWeaponPanel();
+      updateHUD();
+    }
+
+    /* ================= Input ================= */
+    document.querySelectorAll(".dbtn[data-dx]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        tryMove(parseInt(b.getAttribute("data-dx"), 10), parseInt(b.getAttribute("data-dy"), 10));
+      });
+    });
+    document.getElementById("waitBtn").addEventListener("click", doWait);
+    document.getElementById("attackBtn").addEventListener("click", doAttack);
+    function cycleSel(dir) {
+      selIndex = (selIndex + dir + SPELL_ORDER.length) % SPELL_ORDER.length;
+      beep(520, 0.04, "square", 0.025);
+      updateHUD();
+    }
+    document.getElementById("selUp").addEventListener("click", function () { cycleSel(-1); });
+    document.getElementById("selDown").addEventListener("click", function () { cycleSel(1); });
+    document.getElementById("selCast").addEventListener("click", function () { castSpell(SPELL_ORDER[selIndex]); });
+    document.querySelectorAll(".spell").forEach(function (b) {
+      b.addEventListener("click", function () { castSpell(b.getAttribute("data-spell")); });
+    });
+    canvas.addEventListener("click", function (ev) {
+      var r = canvas.getBoundingClientRect();
+      var px = (ev.clientX - r.left) / r.width * canvas.width;
+      var py = (ev.clientY - r.top) / r.height * canvas.height;
+      var tx = Math.floor(px / TILE);
+      var ty = Math.floor(py / TILE);
+      if (inBounds(tx, ty)) boardTap(tx, ty);
+    });
+    document.getElementById("soundBtn").addEventListener("click", function () {
+      soundOn = !soundOn;
+      this.textContent = "SOUND: " + (soundOn ? "ON" : "OFF");
+      if (soundOn) SFX.spell();
+    });
+    document.getElementById("helpBtn").addEventListener("click", function () {
+      document.getElementById("helpOverlay").className = "overlay show";
+    });
+    document.getElementById("helpClose").addEventListener("click", function () {
+      document.getElementById("helpOverlay").className = "overlay";
+    });
+    function restart() {
+      document.getElementById("overOverlay").className = "overlay";
+      hideTargetBanner();
+      startGame();
+    }
+    document.getElementById("restartBtn").addEventListener("click", restart);
+    document.getElementById("againBtn").addEventListener("click", restart);
+
+    document.addEventListener("keydown", function (ev) {
+      if (document.getElementById("helpOverlay").className.indexOf("show") !== -1) return;
+      var k = ev.key;
+      var handled = true;
+      if (k === "ArrowUp" || k === "w" || k === "W") tryMove(0, -1);
+      else if (k === "ArrowDown" || k === "s" || k === "S") tryMove(0, 1);
+      else if (k === "ArrowLeft" || k === "a" || k === "A") tryMove(-1, 0);
+      else if (k === "ArrowRight" || k === "d" || k === "D") tryMove(1, 0);
+      else if (k === " ") doAttack();
+      else if (k === ".") doWait();
+      else if (k === "1") castSpell("power");
+      else if (k === "2") castSpell("invis");
+      else if (k === "3") castSpell("teleport");
+      else if (k === "4") castSpell("heal");
+      else if (k === "5") castSpell("possess");
+      else if (k === "6") castSpell("duplicate");
+      else if (k === "Escape" && S && S.targeting) cancelTargeting();
+      else handled = false;
+      if (handled) ev.preventDefault();
+    });
+
+    /* ================= Start ================= */
+    function startGame() {
+      S = newState();
+      S.room = 1;
+      genRoom();
+      floaters = [];
+      buildArmorPanel();
+      buildWeaponPanel();
+      updateHUD();
+      log("Brains Over Braun — Room 1. The chest holds loot, the gold-rimmed door leads down. Every choice costs a second — move, attack, or action, the guards get one too. Spend them well.");
+    }
+    startGame();
+    requestAnimationFrame(render);
 </script>
 </body>
 </html>

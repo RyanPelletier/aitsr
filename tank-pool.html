@@ -19,17 +19,32 @@
   #controls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; justify-content:center; }
   button { background:#23233a; color:#e8e8f2; border:2px solid #4a4a6e; border-radius:8px; padding:9px 16px; font-family:inherit; font-size:14px; cursor:pointer; }
   button:active { background:#34345a; }
-  .firebtn { position:absolute; bottom:14px; width:76px; height:76px; border-radius:50%; font-weight:bold; opacity:0.85; display:none; }
+  .bigbtn { font-size:17px; padding:13px 20px; width:100%; margin-top:8px; }
+  .firebtn { position:absolute; bottom:14px; width:76px; height:76px; border-radius:50%; font-weight:bold; opacity:0.85; display:none; z-index:3; }
   #fire1 { left:14px; background:#5c1f1f; border-color:#ff6b6b; color:#ffb3b3; }
   #fire2 { right:14px; background:#1f3a5c; border-color:#6bb8ff; color:#b3d9ff; }
-  @media (pointer:coarse){ .firebtn{ display:block; } }
-  .overlay { position:fixed; inset:0; background:rgba(5,5,12,0.88); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
+  body.localmode.coarse .firebtn { display:block; }
+  /* networked tread sticks */
+  #netcontrols { display:none; width:100%; max-width:1000px; justify-content:space-between; align-items:center; margin-top:10px; padding:0 6px; }
+  body.netmode #netcontrols { display:flex; }
+  .stick { position:relative; width:104px; height:104px; border-radius:50%; background:#1c1c2e; border:2px solid #4a4a6e; touch-action:none; flex:none; }
+  .stick .knob { position:absolute; left:50%; top:50%; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%; background:#34345a; border:2px solid #8a8ab0; }
+  .stick .lab { position:absolute; width:100%; text-align:center; bottom:-19px; font-size:11px; color:#8a8ab0; }
+  #fireBtn { width:92px; height:92px; border-radius:50%; background:#5c1f1f; border:3px solid #ff6b6b; color:#ffb3b3; font-weight:bold; font-size:17px; flex:none; touch-action:none; }
+  #fireBtn:active { background:#8f2323; }
+  .overlay { position:fixed; inset:0; background:rgba(5,5,12,0.9); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
   .overlay.show { display:flex; }
-  .panel { background:#1c1c2e; border:2px solid #4a4a6e; border-radius:12px; padding:22px; max-width:560px; max-height:88vh; overflow-y:auto; line-height:1.55; font-size:14px; }
-  .panel h2 { color:#ffd23e; margin-bottom:10px; font-size:18px; }
+  .panel { background:#1c1c2e; border:2px solid #4a4a6e; border-radius:12px; padding:22px; max-width:560px; width:100%; max-height:88vh; overflow-y:auto; line-height:1.55; font-size:14px; }
+  .panel h2 { color:#ffd23e; margin-bottom:10px; font-size:18px; text-align:center; }
   .panel p { margin-bottom:10px; }
   .panel .r { color:#ff6b6b; } .panel .b { color:#6bb8ff; }
   #winner { font-size:26px; color:#ffd23e; text-align:center; margin-bottom:12px; }
+  #roomcode { font-size:44px; letter-spacing:10px; text-align:center; color:#ffd23e; margin:8px 0; }
+  #qr { text-align:center; margin:10px 0; }
+  #qr table { margin:0 auto; border:6px solid #fff; }
+  #codeinput { width:100%; font-family:inherit; font-size:26px; letter-spacing:8px; text-transform:uppercase; text-align:center; padding:10px; background:#101018; color:#ffd23e; border:2px solid #4a4a6e; border-radius:8px; margin-top:8px; }
+  #rotate { position:fixed; inset:0; background:#101018; z-index:40; display:none; align-items:center; justify-content:center; text-align:center; font-size:22px; color:#ffd23e; padding:20px; }
+  @media (orientation:portrait){ body.playing #rotate { display:flex; } }
 </style>
 </head>
 <body>
@@ -40,7 +55,7 @@
 </div>
 <div id="hud">
   <div class="score" id="score1">RED 0</div>
-  <div id="msg">First to 5 balls wins. Shoot the cue ball!</div>
+  <div id="msg">First to 5 balls wins.</div>
   <div class="score" id="score2">0 BLUE</div>
 </div>
 <div id="wrap">
@@ -48,37 +63,356 @@
   <button class="firebtn" id="fire1">FIRE</button>
   <button class="firebtn" id="fire2">FIRE</button>
 </div>
+<div id="netcontrols">
+  <div class="stick" id="stickL"><div class="knob"></div><div class="lab">LEFT TREAD</div></div>
+  <button id="fireBtn">FIRE</button>
+  <div class="stick" id="stickR"><div class="knob"></div><div class="lab">RIGHT TREAD</div></div>
+</div>
 <div id="controls">
   <button id="newbtn">NEW MATCH</button>
   <button id="soundbtn">SOUND ON</button>
+  <button id="menubtn">MENU</button>
+</div>
+
+<div id="rotate"><div>ROTATE YOUR PHONE<br><span style="font-size:15px; color:#8a8ab0;">Tank Pool plays in landscape</span></div></div>
+
+<div class="overlay show" id="menuoverlay">
+  <div class="panel">
+    <h2>TANK POOL</h2>
+    <p>Pool, but the cue sticks are tanks. Shoot the cue ball to strike it. Sink balls to score — first to 5. Shells shove the other tank.</p>
+    <button class="bigbtn" id="hostbtn">HOST A GAME (RED)</button>
+    <input id="codeinput" maxlength="4" placeholder="CODE" autocomplete="off">
+    <button class="bigbtn" id="joinbtn">JOIN GAME (BLUE)</button>
+    <button class="bigbtn" id="localbtn">SAME PHONE / KEYBOARD</button>
+  </div>
+</div>
+
+<div class="overlay" id="lobbyoverlay">
+  <div class="panel">
+    <h2 id="lobbytitle">YOUR ROOM CODE</h2>
+    <div id="roomcode"></div>
+    <div id="qr"></div>
+    <p id="lobbystatus" style="text-align:center;">Waiting for player 2 to join…</p>
+    <button class="bigbtn" id="lobbycancel">CANCEL</button>
+  </div>
 </div>
 
 <div class="overlay" id="helpoverlay">
   <div class="panel">
     <h2>How to Play</h2>
-    <p>Pool, but the cue sticks are tanks. Drive your tank around the table and <b>shoot the white cue ball</b> to strike it. Sink colored balls to score. First to 5 wins.</p>
-    <p>Credit goes to whoever's shot set the ball in motion, even through a chain of collisions. Sink the cue ball and your opponent gets a point.</p>
-    <p>Shells that hit the other tank <b>shove it</b>. Knock them out of line, block their angle, be a menace.</p>
-    <p><span class="r"><b>RED tank:</b></span> WASD to drive, F or Space to fire.<br>
-    <span class="b"><b>BLUE tank:</b></span> Arrow keys to drive, Enter or , to fire.</p>
-    <p>On touch screens: drag on your half of the table to drive, tap your FIRE button to shoot.</p>
-    <p>Your turret aims the way your tank faces. Line up, fire, and mind the ricochet.</p>
-    <button id="helpclose">CLOSE</button>
+    <p>Drive your tank and <b>shoot the white cue ball</b> to strike it. Sink colored balls to score. First to 5 wins. Credit goes to whoever's shot set the ball in motion, even through a chain of collisions. Sink the cue ball and your opponent gets a point.</p>
+    <p>Shells that hit the other tank <b>shove it</b>. Knock them out of line.</p>
+    <p><b>On your own phones:</b> one player hosts, the other joins with the room code (or scans the QR). Steering is true tank drive: <b>left stick = left tread, right stick = right tread</b>. Both up to drive, one up and one down to spin. Your turret points where the tank points. Big red button fires.</p>
+    <p><b>Same phone / keyboard:</b> <span class="r"><b>RED:</b></span> WASD + F or Space. <span class="b"><b>BLUE:</b></span> Arrow keys + Enter. On touch, drag on your half to drive and use your FIRE button.</p>
+    <button class="bigbtn" id="helpclose">CLOSE</button>
   </div>
 </div>
 
 <div class="overlay" id="overoverlay">
   <div class="panel" style="text-align:center">
     <div id="winner"></div>
-    <button id="againbtn">PLAY AGAIN</button>
+    <button class="bigbtn" id="againbtn">PLAY AGAIN</button>
   </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+/* ================= transport =================
+   Same pattern as the other AITSR games: Firestore message bus on the
+   shared paint-garden project, path games/tank-pool/matches/{code}/
+   messages, CREATE-only docs shaped {from, type, to, t, dataJson}.
+   WebRTC star on top: the HOST is always the offerer, every joiner
+   answers, one reliable "game" data channel per joiner. Firestore is
+   only the pairing channel; once a channel opens, that player's game
+   traffic rides it and Firestore writes for them stop. A player whose
+   channel never opens simply plays over the bus (silent fallback).
+   BroadcastChannel mirrors everything for same-browser tab testing.
+   Cost guards: bus listener only reads messages newer than attach
+   time; state broadcasts are change-driven plus a slow heartbeat. */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB5B_F2yt6kPiB-b-8mM0jObUVa-PWMH_M",
+  authDomain: "paint-garden.firebaseapp.com",
+  projectId: "paint-garden",
+  storageBucket: "paint-garden.firebasestorage.app",
+  messagingSenderId: "385292682503",
+  appId: "1:385292682503:web:4b707f8d28fb7f04fcb1a2",
+  measurementId: "G-6NGD6YSB52"
+};
+var GAME_SLUG = "tank-pool";
+var ADMIN_PIN = "4709";
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function makeCode(){ var s=""; for(var i=0;i<4;i++) s+=CODE_ALPHABET[Math.floor(Math.random()*CODE_ALPHABET.length)]; return s; }
+function qs(name){ return new URLSearchParams(location.search).get(name); }
+function $(id){ return document.getElementById(id); }
+
+var Bus = {
+  db:null, col:null, bc:null, code:null, role:null, cid:null, unsub:null,
+  onMsg:null,
+  init:function(code, role, onMsg){
+    this.code=code; this.role=role; this.cid = Math.random().toString(36).slice(2,10);
+    this.onMsg = onMsg;
+    try{
+      if(window.firebase && FIREBASE_CONFIG.apiKey.indexOf("__")!==0){
+        if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        this.db = firebase.firestore();
+        this.col = this.db.collection("games").doc(GAME_SLUG).collection("matches").doc(code).collection("messages");
+        var self=this;
+        this.unsub = this.col.where("t", ">", Date.now() - 5000).onSnapshot(function(snap){
+          snap.docChanges().forEach(function(ch){
+            if(ch.type==="removed") return;
+            var raw = ch.doc.data();
+            if(raw.from === self.cid) return;
+            var d = null;
+            try{ d = JSON.parse(raw.dataJson || "{}"); }catch(e){ return; }
+            d._id = ch.doc.id; d.t = raw.t; d._from = raw.from;
+            self.deliver(d, raw.from);
+          });
+        }, function(err){ console.warn("bus listen", err); });
+      }
+    }catch(e){ console.warn("bus init", e); }
+    try{
+      this.bc = new BroadcastChannel("tp-"+code);
+      var self2=this;
+      this.bc.onmessage = function(ev){ var d=ev.data; if(d && d._from!==self2.cid){ self2.deliver(d, d._from); } };
+    }catch(e){}
+    Peers.init(role);
+    return this;
+  },
+  deliver:function(d, fromCid){
+    if(!d) return;
+    if (Peers.handle(d, fromCid)) return;
+    if (d.to && d.to!=="host" && d.to!==this.cid) return;   // addressed elsewhere
+    if (this.role!=="host" && d.to==="host") return;          // joiners never take host mail
+    if (this.onMsg){ try{ this.onMsg(d, fromCid); }catch(e){ console.warn("bus msg", e); } }
+  },
+  sendRaw:function(payload){
+    payload.t = Date.now();
+    if(this.col){
+      var msg = { from:this.cid, type:(payload.kind || 'msg'), to:(payload.to || ''), t:payload.t,
+                  dataJson: JSON.stringify(payload) };
+      this.col.add(msg).catch(function(e){ console.warn("bus send", e); });
+    }
+    if(this.bc){ var m = Object.assign({}, payload); m._from = this.cid; try{ this.bc.postMessage(m); }catch(e){} }
+  },
+  // Joiner -> host, or host -> one joiner (toCid). Channel first, bus fallback.
+  sendTo:function(toCid, payload){
+    payload.to = (this.role==="host") ? toCid : "host";
+    if (Peers.trySend(toCid, payload)) return;
+    this.sendRaw(payload);
+  },
+  // Host -> everyone. Channel copies go per player; one bus copy covers
+  // fallback players (channel players dedupe by seq in the payload).
+  broadcast:function(payload){
+    Peers.broadcast(payload);
+    this.sendRaw(payload);
+  }
+};
+
+/* ================= WebRTC star =================
+   Host offers to each joiner on hello; joiner answers. ICE trickles,
+   candidates arriving before the remote description are queued.
+   SDP rides the bus envelope, chunked at 6000 chars if oversized.
+   Handshake budget 8s, then that player stays on the bus. */
+var RTC_TIMEOUT_MS = 8000;
+
+function newPeerRec(){
+  return { pc:null, ch:null, open:false, iceQ:[], parts:{}, state:"idle", timer:null };
+}
+var Peers = {
+  role:null, map:{}, mine:null,   // host: map[cid]=rec ; joiner: mine=rec
+  enabled: (typeof window!=="undefined" && !!window.RTCPeerConnection),
+  init:function(role){ this.role = role; this.map = {}; this.mine = null; },
+
+  handle:function(d, fromCid){
+    if (!d || !fromCid) return false;
+    var k = d.kind || "";
+    if (k==="rtc-offer" || k==="rtc-answer" || k==="rtc-ice"){
+      if (d.to && d.to!=="host" && d.to!==Bus.cid) return true;
+      if (Bus.role!=="host" && d.to==="host") return true;
+      if (!this.enabled) return true;
+      if (k==="rtc-offer") this.onOffer(d, fromCid);
+      else if (k==="rtc-answer") this.onAnswer(d, fromCid);
+      else this.onIce(d, fromCid);
+      return true;
+    }
+    if (this.enabled && Bus.role==="host" && k==="hello") this.offer(fromCid);
+    return false;
+  },
+  recFor:function(cid){
+    if (Bus.role==="host"){
+      if (!this.map[cid]) this.map[cid] = newPeerRec();
+      return this.map[cid];
+    }
+    if (!this.mine) this.mine = newPeerRec();
+    return this.mine;
+  },
+  sig:function(kind, toCid, fields){
+    var p = {kind:kind, to:(Bus.role==="host" ? toCid : "host")};
+    for (var k in fields) p[k] = fields[k];
+    Bus.sendRaw(p);
+  },
+  sendSdp:function(kind, toCid, sdp){
+    var probe = JSON.stringify({kind:kind, to:toCid, sdp:sdp});
+    if (probe.length <= 7500){ this.sig(kind, toCid, {sdp:sdp}); return; }
+    var CH = 6000, n = Math.ceil(sdp.length / CH);
+    for (var i=0; i<n; i++)
+      this.sig(kind, toCid, {pi:i, pn:n, data:sdp.slice(i*CH, i*CH+CH)});
+  },
+  sdpIn:function(rec, d, kind, fromCid){
+    if (typeof d.sdp === "string") return d.sdp;
+    if (typeof d.data === "string" && typeof d.pn === "number" && d.pn > 0){
+      var key = fromCid + ":" + kind;
+      var buf = rec.parts[key];
+      if (!buf){ buf = rec.parts[key] = {parts:{}, n:d.pn, got:0}; }
+      if (buf.parts[d.pi] === undefined){ buf.parts[d.pi] = d.data; buf.got++; }
+      if (buf.got < buf.n) return null;
+      var s = "";
+      for (var i=0; i<buf.n; i++) s += buf.parts[i] || "";
+      delete rec.parts[key];
+      return s;
+    }
+    return "";
+  },
+  wirePc:function(rec, remoteCid){
+    var self = this;
+    var pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    rec.pc = pc;
+    pc.onicecandidate = function(ev){
+      if (ev.candidate) self.sig("rtc-ice", remoteCid, {cand: JSON.stringify(ev.candidate.toJSON())});
+    };
+    pc.onconnectionstatechange = function(){
+      if (pc.connectionState==="failed" || pc.connectionState==="closed") self.drop(rec, remoteCid);
+    };
+    return pc;
+  },
+  wireCh:function(rec, ch, remoteCid){
+    rec.ch = ch;
+    ch.onopen = function(){
+      rec.open = true; rec.state = "open";
+      if (rec.timer){ clearTimeout(rec.timer); rec.timer = null; }
+      Net.onChannelOpen(remoteCid);
+    };
+    ch.onclose = function(){ self.drop(rec, remoteCid); };
+    var self = this;
+    ch.onmessage = function(ev){
+      var d = null;
+      try{ d = JSON.parse(ev.data); }catch(e){ return; }
+      if (d){ d._from = remoteCid; Bus.deliver(d, remoteCid); }
+    };
+  },
+  armTimer:function(rec, remoteCid){
+    var self = this;
+    if (rec.timer) clearTimeout(rec.timer);
+    rec.timer = setTimeout(function(){
+      rec.timer = null;
+      if (rec.state==="connecting"){ rec.state = "dead"; }  // bus fallback for this player
+    }, RTC_TIMEOUT_MS);
+  },
+  drop:function(rec, remoteCid){
+    var was = rec.open;
+    rec.open = false;
+    try{ if (rec.pc) rec.pc.close(); }catch(e){}
+    rec.pc = null; rec.ch = null; rec.state = "idle";
+    if (Bus.role==="host") delete this.map[remoteCid];
+    if (was) Net.onChannelClosed(remoteCid);
+  },
+  /* host side */
+  offer:function(cid){
+    if (!this.enabled || Bus.role!=="host") return;
+    var rec = this.recFor(cid);
+    if (rec.state==="connecting" || rec.state==="open") return;
+    var self = this;
+    rec.state = "connecting"; rec.iceQ = [];
+    var pc = this.wirePc(rec, cid);
+    var ch = pc.createDataChannel("game");
+    this.wireCh(rec, ch, cid);
+    pc.createOffer().then(function(off){
+      return pc.setLocalDescription(off);
+    }).then(function(){
+      self.sendSdp("rtc-offer", cid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc offer", e); rec.state = "dead"; });
+    this.armTimer(rec, cid);
+  },
+  onAnswer:function(d, fromCid){
+    if (Bus.role!=="host") return;
+    var rec = this.recFor(fromCid);
+    if (!rec.pc || rec.state!=="connecting") return;
+    if (rec.pc.signalingState==="stable") return;
+    var sdp = this.sdpIn(rec, d, "rtc-answer", fromCid);
+    if (sdp===null) return;
+    rec.pc.setRemoteDescription({type:"answer", sdp:sdp}).then(function(){
+      Peers.flushIce(rec);
+    }).catch(function(e){ console.warn("rtc answer sr", e); });
+  },
+  /* joiner side */
+  onOffer:function(d, fromCid){
+    if (Bus.role==="host") return;
+    var rec = this.recFor(fromCid);
+    if (rec.state==="open") return;
+    if (rec.state==="connecting" && rec.pc) return;
+    var sdp = this.sdpIn(rec, d, "rtc-offer", fromCid);
+    if (sdp===null) return;
+    var self = this;
+    if (rec.pc){ try{ rec.pc.close(); }catch(e){} }
+    rec.state = "connecting";
+    var pc = this.wirePc(rec, fromCid);
+    pc.ondatachannel = function(ev){ self.wireCh(rec, ev.channel, fromCid); };
+    this.armTimer(rec, fromCid);
+    pc.setRemoteDescription({type:"offer", sdp:sdp}).then(function(){
+      self.flushIce(rec);
+      return pc.createAnswer();
+    }).then(function(ans){
+      return pc.setLocalDescription(ans);
+    }).then(function(){
+      self.sendSdp("rtc-answer", fromCid, pc.localDescription.sdp);
+    }).catch(function(e){ console.warn("rtc answer", e); rec.state = "dead"; });
+  },
+  onIce:function(d, fromCid){
+    var rec = (Bus.role==="host") ? this.map[fromCid] : this.mine;
+    if (!rec) return;
+    var c = null;
+    try{ c = JSON.parse(d.cand || "null"); }catch(e){}
+    if (!c) return;
+    if (rec.pc && rec.pc.remoteDescription && rec.pc.remoteDescription.type){
+      rec.pc.addIceCandidate(c).catch(function(){});
+    } else {
+      rec.iceQ.push(c);
+    }
+  },
+  flushIce:function(rec){
+    if (!rec.pc) return;
+    var pc = rec.pc, q = rec.iceQ; rec.iceQ = [];
+    q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+  },
+  trySend:function(toCid, payload){
+    if (!this.enabled) return false;
+    var rec = (Bus.role==="host") ? this.map[toCid] : this.mine;
+    if (!rec || !rec.open || !rec.ch || rec.ch.readyState!=="open") return false;
+    try{ rec.ch.send(JSON.stringify(payload)); return true; }catch(e){ return false; }
+  },
+  broadcast:function(payload){
+    if (Bus.role!=="host") return;
+    for (var cid in this.map){
+      var rec = this.map[cid];
+      if (rec.open && rec.ch && rec.ch.readyState==="open"){
+        try{ rec.ch.send(JSON.stringify(payload)); }catch(e){}
+      }
+    }
+  },
+  anyOpen:function(){
+    if (Bus.role==="host") return false;
+    return !!(this.mine && this.mine.open);
+  }
+};
+
+</script>
 <script>
 'use strict';
 // ---------- table ----------
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const TX = 70, TY = 70, TW = 860, TH = 420;           // play surface
+const TX = 70, TY = 70, TW = 860, TH = 420;
 const POCKET_R = 24, BALL_R = 11, TANK_R = 17;
 const POCKETS = [
   {x:TX-6,y:TY-6},{x:TX+TW/2,y:TY-10},{x:TX+TW+6,y:TY-6},
@@ -86,6 +420,7 @@ const POCKETS = [
 ];
 const BALL_COLORS = ['#f8d838','#2456e8','#e84040','#b06ee8','#f08c28','#37d67a','#8a2b2b','#22222e'];
 let SOUND = true;
+if(matchMedia('(pointer:coarse)').matches) document.body.classList.add('coarse');
 
 // ---------- audio ----------
 let AC = null;
@@ -110,11 +445,16 @@ const sfx = {
 };
 
 // ---------- state ----------
-let balls = [], tanks = [], shells = [], score = [0,0], over = false, msgTimer = null;
+let MODE = 'menu'; // menu | local | host | guest
+let balls = [], tanks = [], shells = [], score = [0,0], over = false, winnerText = '';
+let msgTimer = null, lastMsg = '', msgSeq = 0;
+const clamp = (v,a,b)=>Math.max(a, Math.min(b, v));
+const r1 = v=>Math.round(v*10)/10, r2 = v=>Math.round(v*100)/100;
 function setMsg(t, hold){
   document.getElementById('msg').textContent = t;
+  lastMsg = t; msgSeq++;
   if(msgTimer) clearTimeout(msgTimer);
-  if(!hold) msgTimer = setTimeout(()=>{ document.getElementById('msg').textContent = 'First to 5 balls wins.'; }, 3400);
+  if(!hold && MODE!=='host') msgTimer = setTimeout(()=>{ document.getElementById('msg').textContent = 'First to 5 balls wins.'; }, 3400);
 }
 function makeBall(x, y, color, cue){
   return { x, y, vx:0, vy:0, r:BALL_R, color, cue:!!cue, tag:-1, tagT:0, gone:false };
@@ -129,18 +469,23 @@ function rack(){
     balls.push(makeBall(rx + p[0]*(BALL_R*2+1.5), cy + p[1]*(BALL_R*2+1.5), BALL_COLORS[i], false));
   });
 }
-function makeTank(x, y, color, dark){
-  return { x, y, vx:0, vy:0, r:TANK_R, angle:0, turret:0, cool:0, stun:0, color, dark, keys:{up:false,down:false,left:false,right:false}, fire:false };
+function makeTank(x, y, color, dark, tread){
+  return { x, y, vx:0, vy:0, r:TANK_R, angle:0, turret:0, speed:0, angVel:0, cool:0, stun:0,
+           color, dark, tread:!!tread, input:{L:0,R:0,fire:false},
+           keys:{up:false,down:false,left:false,right:false}, fire:false };
 }
-function newMatch(){
-  rack();
-  score = [0,0]; over = false; shells = [];
+function buildTanks(tread){
   tanks = [
-    makeTank(TX+90, TY+TH/2, '#e84040', '#8f2323'),
-    makeTank(TX+TW-90, TY+TH/2, '#2456e8', '#16337f')
+    makeTank(TX+90, TY+TH/2, '#e84040', '#8f2323', tread),
+    makeTank(TX+TW-90, TY+TH/2, '#2456e8', '#16337f', tread)
   ];
   tanks[0].angle = 0; tanks[0].turret = 0;
   tanks[1].angle = Math.PI; tanks[1].turret = Math.PI;
+}
+function newMatch(){
+  rack(); buildTanks(MODE==='host' || MODE==='guest');
+  if(MODE==='guest'){ buildTanks(true); }
+  score = [0,0]; over = false; winnerText = ''; shells = [];
   document.getElementById('overoverlay').classList.remove('show');
   setMsg('First to 5 balls wins. Shoot the cue ball!', true);
   updateHUD();
@@ -150,41 +495,48 @@ function updateHUD(){
   document.getElementById('score2').textContent = score[1] + ' BLUE';
 }
 
-// ---------- physics ----------
-const clamp = (v,a,b)=>Math.max(a, Math.min(b, v));
+// ---------- physics (host + local only) ----------
 function step(dt){
-  if(over) return;
-  // tanks
+  if(over || MODE==='guest' || MODE==='menu') return;
   for(let i=0;i<2;i++){
     const t = tanks[i];
-    let ax = 0, ay = 0;
-    if(t.stun>0) t.stun -= dt;
-    const k = t.keys, power = t.stun>0? 0.25 : 1;
-    if(k.up) ay -= 1; if(k.down) ay += 1; if(k.left) ax -= 1; if(k.right) ax += 1;
-    if(ax||ay){
-      const m = Math.hypot(ax,ay); ax/=m; ay/=m;
-      t.vx += ax * 950 * power * dt; t.vy += ay * 950 * power * dt;
-      const want = Math.atan2(ay, ax);
-      let d = want - t.turret;
-      while(d>Math.PI) d -= 2*Math.PI; while(d<-Math.PI) d += 2*Math.PI;
-      t.turret += d * Math.min(1, dt*11);
-      t.angle = t.turret;
-    }
-    const damp = Math.pow(0.12, dt);
-    t.vx *= damp; t.vy *= damp;
-    const sp = Math.hypot(t.vx, t.vy), MAX = 215;
-    if(sp>MAX){ t.vx = t.vx/sp*MAX; t.vy = t.vy/sp*MAX; }
-    t.x += t.vx*dt; t.y += t.vy*dt;
-    t.x = clamp(t.x, TX+t.r, TX+TW-t.r); t.y = clamp(t.y, TY+t.r, TY+TH-t.r);
     if(t.cool>0) t.cool -= dt;
-    if(t.fire && t.cool<=0){
-      t.cool = 0.38;
-      shells.push({ x:t.x + Math.cos(t.turret)*(t.r+8), y:t.y + Math.sin(t.turret)*(t.r+8),
-                    vx:Math.cos(t.turret)*760, vy:Math.sin(t.turret)*760, owner:i });
-      sfx.shoot();
+    if(t.stun>0) t.stun -= dt;
+    const power = t.stun>0? 0.25 : 1;
+    if(t.tread){
+      const L = t.input.L * power, R = t.input.R * power;
+      const targetV = (L+R)/2 * 238, targetW = (R-L) * 1.7;
+      t.speed += (targetV - t.speed) * Math.min(1, dt*7);
+      t.angVel += (targetW - t.angVel) * Math.min(1, dt*9);
+      t.angle += t.angVel * dt;
+      t.vx = Math.cos(t.angle) * t.speed; t.vy = Math.sin(t.angle) * t.speed;
+      t.x += t.vx*dt; t.y += t.vy*dt;
+      t.turret = t.angle;
+      if(t.input.fire && t.cool<=0) fireShell(t, i);
+    } else {
+      let ax = 0, ay = 0; const k = t.keys;
+      if(k.up) ay -= 1; if(k.down) ay += 1; if(k.left) ax -= 1; if(k.right) ax += 1;
+      if(ax||ay){
+        const m = Math.hypot(ax,ay); ax/=m; ay/=m;
+        t.vx += ax * 950 * power * dt; t.vy += ay * 950 * power * dt;
+        const want = Math.atan2(ay, ax);
+        let d = want - t.turret;
+        while(d>Math.PI) d -= 2*Math.PI; while(d<-Math.PI) d += 2*Math.PI;
+        t.turret += d * Math.min(1, dt*11);
+        t.angle = t.turret;
+      }
+      const damp = Math.pow(0.12, dt);
+      t.vx *= damp; t.vy *= damp;
+      const sp = Math.hypot(t.vx, t.vy), MAX = 215;
+      if(sp>MAX){ t.vx = t.vx/sp*MAX; t.vy = t.vy/sp*MAX; }
+      t.x += t.vx*dt; t.y += t.vy*dt;
+      if(t.fire && t.cool<=0) fireShell(t, i);
     }
+    if(t.x < TX+t.r){ t.x = TX+t.r; t.speed *= 0.5; }
+    if(t.x > TX+TW-t.r){ t.x = TX+TW-t.r; t.speed *= 0.5; }
+    if(t.y < TY+t.r){ t.y = TY+t.r; t.speed *= 0.5; }
+    if(t.y > TY+TH-t.r){ t.y = TY+TH-t.r; t.speed *= 0.5; }
   }
-  // tank vs tank
   collideCircles(tanks[0], tanks[1], 0.7);
   // shells
   for(const s of [...shells]){
@@ -205,7 +557,9 @@ function step(dt){
       if(i===s.owner) continue;
       if(Math.hypot(t.x-s.x, t.y-s.y) < t.r+5){
         const m = Math.hypot(s.vx, s.vy);
-        t.vx += s.vx/m * 400; t.vy += s.vy/m * 400; t.stun = 0.45;
+        if(t.tread){ t.speed += 300; t.angVel += (Math.random()<0.5?-1:1)*2.2; }
+        else { t.vx += s.vx/m * 400; t.vy += s.vy/m * 400; }
+        t.stun = 0.45;
         sfx.push(); setMsg((i===0?'RED':'BLUE') + ' tank shoved!');
         dead = true; break;
       }
@@ -219,18 +573,15 @@ function step(dt){
     b.vx *= bdamp; b.vy *= bdamp;
     if(Math.hypot(b.vx,b.vy) < 4){ b.vx = 0; b.vy = 0; }
     b.x += b.vx*dt; b.y += b.vy*dt;
-    // pockets
     for(const p of POCKETS){
       if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R*0.92){ pocketBall(b); break; }
     }
     if(b.gone) continue;
-    // rails
     if(b.x < TX+b.r){ b.x = TX+b.r; b.vx = Math.abs(b.vx)*0.92; sfx.rail(); }
     if(b.x > TX+TW-b.r){ b.x = TX+TW-b.r; b.vx = -Math.abs(b.vx)*0.92; sfx.rail(); }
     if(b.y < TY+b.r){ b.y = TY+b.r; b.vy = Math.abs(b.vy)*0.92; sfx.rail(); }
     if(b.y > TY+TH-b.r){ b.y = TY+TH-b.r; b.vy = -Math.abs(b.vy)*0.92; sfx.rail(); }
   }
-  // ball vs ball (tag propagates to whichever was struck)
   for(let i=0;i<balls.length;i++) for(let j=i+1;j<balls.length;j++){
     const a = balls[i], b = balls[j];
     if(a.gone||b.gone) continue;
@@ -248,7 +599,6 @@ function step(dt){
       }
     }
   }
-  // balls vs tanks
   for(const b of balls){
     if(b.gone) continue;
     for(const t of tanks){
@@ -257,12 +607,18 @@ function step(dt){
         const nx = dx/d, ny = dy/d;
         b.x = t.x + nx*min; b.y = t.y + ny*min;
         const rel = (b.vx-t.vx)*nx + (b.vy-t.vy)*ny;
-        if(rel<0){ b.vx -= (1.9)*rel*nx; b.vy -= (1.9)*rel*ny; }
+        if(rel<0){ b.vx -= 1.9*rel*nx; b.vy -= 1.9*rel*ny; }
         b.vx += t.vx*0.25; b.vy += t.vy*0.25;
-        t.vx -= nx*22; t.vy -= ny*22;
+        if(!t.tread){ t.vx -= nx*22; t.vy -= ny*22; }
       }
     }
   }
+}
+function fireShell(t, i){
+  t.cool = 0.38;
+  shells.push({ x:t.x + Math.cos(t.turret)*(t.r+8), y:t.y + Math.sin(t.turret)*(t.r+8),
+                vx:Math.cos(t.turret)*760, vy:Math.sin(t.turret)*760, owner:i });
+  sfx.shoot();
 }
 function collideCircles(a, b, rest){
   const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy), min = a.r+b.r;
@@ -280,7 +636,7 @@ function pocketBall(b){
     if(b.tag>=0){ score[other]++; setMsg('Scratch! Point to ' + (other===0?'RED':'BLUE') + '.'); }
     else setMsg('Scratch! Cue ball back on the table.');
     sfx.foul();
-    setTimeout(()=>{ if(!over){ respawnCue(); } }, 900);
+    setTimeout(()=>{ if(!over && MODE!=='guest'){ respawnCue(); } }, 900);
   } else {
     if(b.tag>=0){ score[b.tag]++; setMsg((b.tag===0?'RED':'BLUE') + ' sinks one! ' + score[0] + ' - ' + score[1]); }
     else setMsg('A ball drops with no shot behind it. No point.');
@@ -303,8 +659,8 @@ function checkWin(){
   const left = balls.filter(b=>!b.cue && !b.gone).length;
   if(score[0]>=5 || score[1]>=5 || left===0){
     over = true;
-    const w = score[0]===score[1]? 'A TIE!' : (score[0]>score[1]? 'RED WINS!' : 'BLUE WINS!');
-    document.getElementById('winner').textContent = w + '  ' + score[0] + ' - ' + score[1];
+    winnerText = (score[0]===score[1]? 'A TIE!' : (score[0]>score[1]? 'RED WINS!' : 'BLUE WINS!')) + '  ' + score[0] + ' - ' + score[1];
+    document.getElementById('winner').textContent = winnerText;
     document.getElementById('overoverlay').classList.add('show');
   }
 }
@@ -312,19 +668,15 @@ function checkWin(){
 // ---------- render ----------
 function draw(){
   ctx.clearRect(0,0,cv.width,cv.height);
-  // wood + cushion
   ctx.fillStyle = '#6b4226'; roundRect(28,28,TW+144,TH+144,18); ctx.fill();
   ctx.fillStyle = '#0a5c2e'; roundRect(TX-16,TY-16,TW+32,TH+32,12); ctx.fill();
   ctx.fillStyle = '#0d6e37'; ctx.fillRect(TX,TY,TW,TH);
-  // head string + spot
   ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(TX+TW*0.25, TY); ctx.lineTo(TX+TW*0.25, TY+TH); ctx.stroke();
-  // pockets
   for(const p of POCKETS){
     ctx.fillStyle = '#0a0a12'; ctx.beginPath(); ctx.arc(p.x,p.y,POCKET_R,0,7); ctx.fill();
     ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x,p.y,POCKET_R,0,7); ctx.stroke();
   }
-  // balls
   for(const b of balls){
     if(b.gone) continue;
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(b.x+2,b.y+3,b.r,0,7); ctx.fill();
@@ -335,14 +687,19 @@ function draw(){
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r+3,0,7); ctx.stroke();
     }
   }
-  // shells
   for(const s of shells){
     ctx.fillStyle = s.owner===0? '#ffb3b3':'#b3d9ff';
     ctx.beginPath(); ctx.arc(s.x,s.y,4,0,7); ctx.fill();
   }
-  // tanks
   for(let i=0;i<2;i++){
     const t = tanks[i];
+    if(!t) continue;
+    const mine = (MODE==='host' && i===0) || (MODE==='guest' && i===1);
+    if(mine){
+      ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r+6, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#ffd23e'; ctx.font = 'bold 11px monospace'; ctx.fillText('YOU', t.x-11, t.y+t.r+16);
+    }
     ctx.save(); ctx.translate(t.x, t.y);
     ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(2,3,t.r,0,7); ctx.fill();
     ctx.rotate(t.angle);
@@ -363,12 +720,160 @@ function roundRect(x,y,w,h,r){
   ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
 }
 
-// ---------- input ----------
+// ---------- networking ----------
+let myInput = { L:0, R:0, fire:false };
+let netStarted = false, guestRacked = false, lastSnapAt = 0, lastSnapSeq = -1, guestMsgSeq = -1;
+let stateSeq = 0, lastBroadcast = 0, helloTimer = null, guestScoreSeen = [0,0];
+const Net = {
+  onChannelOpen(cid){
+    if(MODE==='host') startNetMatch();
+  },
+  onChannelClosed(cid){
+    if(MODE==='host' && netStarted) setMsg('Player 2 connection dropped. Waiting…');
+  }
+};
+function goLandscape(){
+  try{
+    const el = document.documentElement;
+    if(el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+    if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
+  }catch(e){}
+}
+function enterGameUI(){
+  document.body.classList.add('playing');
+  document.getElementById('menuoverlay').classList.remove('show');
+  document.getElementById('lobbyoverlay').classList.remove('show');
+}
+function hostGame(){
+  goLandscape();
+  MODE = 'host';
+  document.body.classList.add('netmode'); document.body.classList.remove('localmode');
+  const code = makeCode();
+  Bus.init(code, 'host', onNetMsg);
+  document.getElementById('menuoverlay').classList.remove('show');
+  document.getElementById('lobbytitle').textContent = 'YOUR ROOM CODE';
+  document.getElementById('roomcode').textContent = code;
+  document.getElementById('lobbystatus').textContent = 'Waiting for player 2 to join…';
+  const qrEl = document.getElementById('qr'); qrEl.innerHTML = '';
+  try{
+    const url = location.href.split('?')[0].split('#')[0] + '?room=' + code;
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    qrEl.innerHTML = qr.createSvgTag({ cellSize:4, margin:8 });
+  }catch(e){}
+  document.getElementById('lobbyoverlay').classList.add('show');
+  document.body.classList.add('playing');
+  rack(); buildTanks(true);
+}
+function joinGame(code){
+  code = (code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length !== 4){ setMsg('Enter the 4-letter room code first.'); return; }
+  goLandscape();
+  MODE = 'guest';
+  document.body.classList.add('netmode'); document.body.classList.remove('localmode');
+  Bus.init(code, 'joiner', onNetMsg);
+  document.getElementById('menuoverlay').classList.remove('show');
+  document.getElementById('lobbytitle').textContent = 'JOINING ROOM';
+  document.getElementById('roomcode').textContent = code;
+  document.getElementById('qr').innerHTML = '';
+  document.getElementById('lobbystatus').textContent = 'Connecting…';
+  document.getElementById('lobbyoverlay').classList.add('show');
+  document.body.classList.add('playing');
+  const hello = ()=>{ Bus.sendTo('host', {kind:'hello'}); };
+  hello();
+  helloTimer = setInterval(()=>{ if(guestRacked){ clearInterval(helloTimer); helloTimer = null; } else hello(); }, 1200);
+}
+function startNetMatch(){
+  if(netStarted || MODE!=='host') return;
+  netStarted = true;
+  enterGameUI();
+  newMatch();
+  setMsg('Match on! You are RED. First to 5.', true);
+}
+function onNetMsg(d, fromCid){
+  if(!d) return;
+  if(MODE==='host'){
+    if(d.kind==='hello') startNetMatch();
+    else if(d.kind==='input' && tanks[1]){ tanks[1].input.L = d.L||0; tanks[1].input.R = d.R||0; tanks[1].input.fire = !!d.f; }
+    else if(d.kind==='rematch' && netStarted){ newMatch(); setMsg('Rematch! First to 5.', true); }
+  } else if(MODE==='guest'){
+    if(d.kind==='state') applySnapshot(d);
+  }
+}
+function snapshot(){
+  return { kind:'state', seq:++stateSeq,
+    b: balls.map(b=>[r1(b.x), r1(b.y), b.gone?1:0, b.tag]),
+    t: tanks.map(t=>[r1(t.x), r1(t.y), r2(t.angle), t.stun>0?1:0]),
+    s: shells.map(s=>[r1(s.x), r1(s.y), s.owner]),
+    sc: score, ov: over?1:0, w: winnerText, msg: lastMsg, ms: msgSeq };
+}
+function hostBroadcast(now){
+  if(MODE!=='host' || !netStarted) return;
+  const anyChannel = Peers.enabled && Object.keys(Peers.map).some(cid=>Peers.map[cid].open);
+  const rate = anyChannel? 50 : 120;
+  if(now - lastBroadcast < rate) return;
+  lastBroadcast = now;
+  const snap = snapshot();
+  if(anyChannel) Peers.broadcast(snap);
+  else Bus.sendRaw(snap);
+}
+function applySnapshot(d){
+  if(d.seq <= lastSnapSeq) return;
+  lastSnapSeq = d.seq; lastSnapAt = performance.now();
+  if(!guestRacked){
+    guestRacked = true;
+    rack(); buildTanks(true);
+    enterGameUI();
+    setMsg('Match on! You are BLUE. First to 5.', true);
+  }
+  d.b.forEach((sb, i)=>{
+    const b = balls[i]; if(!b) return;
+    b.x = sb[0]; b.y = sb[1]; b.gone = !!sb[2]; b.tag = sb[3];
+    b.vx = 0; b.vy = 0;
+  });
+  d.t.forEach((st, i)=>{
+    const t = tanks[i]; if(!t) return;
+    t.x = st[0]; t.y = st[1]; t.angle = st[2]; t.turret = st[2]; t.stun = st[3]? 0.3 : 0;
+  });
+  shells = d.s.map(ss=>({ x:ss[0], y:ss[1], vx:0, vy:0, owner:ss[2] }));
+  const scoreChanged = d.sc[0]!==guestScoreSeen[0] || d.sc[1]!==guestScoreSeen[1];
+  score = d.sc; guestScoreSeen = [...d.sc];
+  if(scoreChanged) sfx.pocket();
+  updateHUD();
+  if(d.ms !== guestMsgSeq){
+    guestMsgSeq = d.ms;
+    if(d.msg) setMsg(d.msg, true);
+  }
+  if(d.ov && !over){
+    over = true; winnerText = d.w;
+    document.getElementById('winner').textContent = winnerText;
+    document.getElementById('overoverlay').classList.add('show');
+  } else if(!d.ov && over){
+    over = false;
+    document.getElementById('overoverlay').classList.remove('show');
+  }
+}
+// guest input sender
+setInterval(()=>{
+  if(MODE!=='guest' || !guestRacked) return;
+  Bus.sendTo('host', { kind:'input', L:r2(myInput.L), R:r2(myInput.R), f: myInput.fire?1:0 });
+}, 90);
+// guest watchdog
+setInterval(()=>{
+  if(MODE==='guest' && guestRacked && performance.now() - lastSnapAt > 4000){
+    guestRacked = false;
+    document.getElementById('lobbytitle').textContent = 'HOST LEFT';
+    document.getElementById('lobbystatus').textContent = 'The host disconnected.';
+    document.getElementById('lobbyoverlay').classList.add('show');
+  }
+}, 1000);
+
+// ---------- input: keyboard (local mode) ----------
 const KEYMAP = [
   { KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right' },
   { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right' }
 ];
 document.addEventListener('keydown', e=>{
+  if(MODE!=='local') return;
   for(let i=0;i<2;i++){
     const m = KEYMAP[i];
     if(m[e.code]){ tanks[i].keys[m[e.code]] = true; e.preventDefault(); }
@@ -377,6 +882,7 @@ document.addEventListener('keydown', e=>{
   if(e.code==='Enter' || e.code==='Comma'){ tanks[1].fire = true; e.preventDefault(); }
 });
 document.addEventListener('keyup', e=>{
+  if(MODE!=='local') return;
   for(let i=0;i<2;i++){
     const m = KEYMAP[i];
     if(m[e.code]) tanks[i].keys[m[e.code]] = false;
@@ -384,18 +890,47 @@ document.addEventListener('keyup', e=>{
   if(e.code==='KeyF' || e.code==='Space') tanks[0].fire = false;
   if(e.code==='Enter' || e.code==='Comma') tanks[1].fire = false;
 });
-// touch: drag on your half to drive
+// ---------- input: tread sticks (net modes) ----------
+function bindStick(id, side){
+  const el = document.getElementById(id), knob = el.querySelector('.knob');
+  let pid = null;
+  const setFromEvent = e=>{
+    const r = el.getBoundingClientRect();
+    const dy = clamp(e.clientY - (r.top + r.height/2), -38, 38);
+    knob.style.transform = 'translateY(' + dy + 'px)';
+    myInput[side] = r2(clamp(-dy/38, -1, 1));
+    if(MODE==='host') tanks[0].input[side] = myInput[side];
+  };
+  el.addEventListener('pointerdown', e=>{ pid = e.pointerId; el.setPointerCapture(pid); setFromEvent(e); e.preventDefault(); });
+  el.addEventListener('pointermove', e=>{ if(pid===e.pointerId) setFromEvent(e); });
+  const end = e=>{
+    if(pid!==e.pointerId) return;
+    pid = null; knob.style.transform = '';
+    myInput[side] = 0;
+    if(MODE==='host') tanks[0].input[side] = 0;
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+bindStick('stickL', 'L'); bindStick('stickR', 'R');
+const fireBtn = document.getElementById('fireBtn');
+fireBtn.addEventListener('pointerdown', e=>{ e.preventDefault(); myInput.fire = true; if(MODE==='host') tanks[0].input.fire = true; });
+fireBtn.addEventListener('pointerup', ()=>{ myInput.fire = false; if(MODE==='host') tanks[0].input.fire = false; });
+fireBtn.addEventListener('pointerleave', ()=>{ myInput.fire = false; if(MODE==='host') tanks[0].input.fire = false; });
+// ---------- input: local touch halves ----------
 const sticks = [null, null];
 function canvasPos(e){
   const r = cv.getBoundingClientRect();
   return { x:(e.clientX-r.left) * (cv.width/r.width), y:(e.clientY-r.top) * (cv.height/r.height) };
 }
 cv.addEventListener('pointerdown', e=>{
+  if(MODE!=='local') return;
   const p = canvasPos(e), side = p.x < cv.width/2? 0 : 1;
   sticks[side] = { id:e.pointerId, ox:p.x, oy:p.y };
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e=>{
+  if(MODE!=='local') return;
   for(let i=0;i<2;i++){
     const s = sticks[i];
     if(s && s.id===e.pointerId){
@@ -423,8 +958,38 @@ function bindFire(id, i){
   el.addEventListener('pointerleave', ()=>{ tanks[i].fire = false; });
 }
 bindFire('fire1', 0); bindFire('fire2', 1);
-document.getElementById('newbtn').addEventListener('click', newMatch);
-document.getElementById('againbtn').addEventListener('click', newMatch);
+
+// ---------- menu / buttons ----------
+function toMenu(){
+  MODE = 'menu'; netStarted = false; guestRacked = false;
+  if(helloTimer){ clearInterval(helloTimer); helloTimer = null; }
+  if(Bus.unsub){ try{ Bus.unsub(); }catch(e){} Bus.unsub = null; }
+  if(Bus.bc){ try{ Bus.bc.close(); }catch(e){} Bus.bc = null; }
+  document.body.classList.remove('netmode','localmode','playing');
+  document.getElementById('lobbyoverlay').classList.remove('show');
+  document.getElementById('overoverlay').classList.remove('show');
+  document.getElementById('menuoverlay').classList.add('show');
+  rack(); buildTanks(false);
+}
+document.getElementById('hostbtn').addEventListener('click', hostGame);
+document.getElementById('joinbtn').addEventListener('click', ()=>joinGame(document.getElementById('codeinput').value));
+document.getElementById('localbtn').addEventListener('click', ()=>{
+  goLandscape();
+  MODE = 'local';
+  document.body.classList.add('localmode','playing'); document.body.classList.remove('netmode');
+  document.getElementById('menuoverlay').classList.remove('show');
+  newMatch();
+});
+document.getElementById('lobbycancel').addEventListener('click', toMenu);
+document.getElementById('menubtn').addEventListener('click', toMenu);
+document.getElementById('newbtn').addEventListener('click', ()=>{
+  if(MODE==='guest'){ Bus.sendTo('host', {kind:'rematch'}); }
+  else if(MODE==='local' || MODE==='host'){ newMatch(); }
+});
+document.getElementById('againbtn').addEventListener('click', ()=>{
+  if(MODE==='guest'){ Bus.sendTo('host', {kind:'rematch'}); document.getElementById('overoverlay').classList.remove('show'); }
+  else { newMatch(); }
+});
 document.getElementById('soundbtn').addEventListener('click', function(){ SOUND = !SOUND; this.textContent = SOUND? 'SOUND ON':'SOUND OFF'; });
 document.getElementById('helplink').addEventListener('click', e=>{ e.preventDefault(); document.getElementById('helpoverlay').classList.add('show'); });
 document.getElementById('helpclose').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.remove('show'));
@@ -433,11 +998,17 @@ document.getElementById('helpclose').addEventListener('click', ()=>document.getE
 let last = performance.now();
 function frame(now){
   let dt = Math.min(0.033, (now-last)/1000); last = now;
-  step(dt/2); step(dt/2);
+  if(MODE==='local' || MODE==='host'){ step(dt/2); step(dt/2); }
+  if(MODE==='host') hostBroadcast(now);
   draw();
   requestAnimationFrame(frame);
 }
-newMatch();
+rack(); buildTanks(false);
+const roomParam = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+if(roomParam.length===4){
+  document.getElementById('codeinput').value = roomParam;
+  joinGame(roomParam);
+}
 requestAnimationFrame(frame);
 </script>
 </body>

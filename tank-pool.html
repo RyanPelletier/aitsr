@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tank Pool - AITSR</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:#101018; color:#e8e8f2; font-family:'Courier New',monospace; display:flex; flex-direction:column; align-items:center; padding:10px; user-select:none; }
+  #topbar { width:100%; max-width:1000px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; }
+  #topbar a { color:#8a8ab0; text-decoration:none; font-size:13px; }
+  h1 { font-size:20px; letter-spacing:2px; color:#ffd23e; }
+  #hud { width:100%; max-width:1000px; display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .score { font-size:22px; font-weight:bold; padding:4px 14px; border-radius:6px; background:#1c1c2e; }
+  #score1 { color:#ff6b6b; } #score2 { color:#6bb8ff; }
+  #msg { font-size:15px; color:#ffd23e; min-height:20px; text-align:center; flex:1; padding:0 8px; }
+  #wrap { position:relative; width:100%; max-width:1000px; }
+  canvas { width:100%; display:block; background:#0a5c2e; border-radius:10px; touch-action:none; }
+  #controls { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; justify-content:center; }
+  button { background:#23233a; color:#e8e8f2; border:2px solid #4a4a6e; border-radius:8px; padding:9px 16px; font-family:inherit; font-size:14px; cursor:pointer; }
+  button:active { background:#34345a; }
+  .firebtn { position:absolute; bottom:14px; width:76px; height:76px; border-radius:50%; font-weight:bold; opacity:0.85; display:none; }
+  #fire1 { left:14px; background:#5c1f1f; border-color:#ff6b6b; color:#ffb3b3; }
+  #fire2 { right:14px; background:#1f3a5c; border-color:#6bb8ff; color:#b3d9ff; }
+  @media (pointer:coarse){ .firebtn{ display:block; } }
+  .overlay { position:fixed; inset:0; background:rgba(5,5,12,0.88); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
+  .overlay.show { display:flex; }
+  .panel { background:#1c1c2e; border:2px solid #4a4a6e; border-radius:12px; padding:22px; max-width:560px; max-height:88vh; overflow-y:auto; line-height:1.55; font-size:14px; }
+  .panel h2 { color:#ffd23e; margin-bottom:10px; font-size:18px; }
+  .panel p { margin-bottom:10px; }
+  .panel .r { color:#ff6b6b; } .panel .b { color:#6bb8ff; }
+  #winner { font-size:26px; color:#ffd23e; text-align:center; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<div id="topbar">
+  <a href="index.html">&lt; AITSR</a>
+  <h1>TANK POOL</h1>
+  <a href="#" id="helplink">HOW TO PLAY ?</a>
+</div>
+<div id="hud">
+  <div class="score" id="score1">RED 0</div>
+  <div id="msg">First to 5 balls wins. Shoot the cue ball!</div>
+  <div class="score" id="score2">0 BLUE</div>
+</div>
+<div id="wrap">
+  <canvas id="cv" width="1000" height="560"></canvas>
+  <button class="firebtn" id="fire1">FIRE</button>
+  <button class="firebtn" id="fire2">FIRE</button>
+</div>
+<div id="controls">
+  <button id="newbtn">NEW MATCH</button>
+  <button id="soundbtn">SOUND ON</button>
+</div>
+
+<div class="overlay" id="helpoverlay">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <p>Pool, but the cue sticks are tanks. Drive your tank around the table and <b>shoot the white cue ball</b> to strike it. Sink colored balls to score. First to 5 wins.</p>
+    <p>Credit goes to whoever's shot set the ball in motion, even through a chain of collisions. Sink the cue ball and your opponent gets a point.</p>
+    <p>Shells that hit the other tank <b>shove it</b>. Knock them out of line, block their angle, be a menace.</p>
+    <p><span class="r"><b>RED tank:</b></span> WASD to drive, F or Space to fire.<br>
+    <span class="b"><b>BLUE tank:</b></span> Arrow keys to drive, Enter or , to fire.</p>
+    <p>On touch screens: drag on your half of the table to drive, tap your FIRE button to shoot.</p>
+    <p>Your turret aims the way your tank faces. Line up, fire, and mind the ricochet.</p>
+    <button id="helpclose">CLOSE</button>
+  </div>
+</div>
+
+<div class="overlay" id="overoverlay">
+  <div class="panel" style="text-align:center">
+    <div id="winner"></div>
+    <button id="againbtn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- table ----------
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const TX = 70, TY = 70, TW = 860, TH = 420;           // play surface
+const POCKET_R = 24, BALL_R = 11, TANK_R = 17;
+const POCKETS = [
+  {x:TX-6,y:TY-6},{x:TX+TW/2,y:TY-10},{x:TX+TW+6,y:TY-6},
+  {x:TX-6,y:TY+TH+6},{x:TX+TW/2,y:TY+TH+10},{x:TX+TW+6,y:TY+TH+6}
+];
+const BALL_COLORS = ['#f8d838','#2456e8','#e84040','#b06ee8','#f08c28','#37d67a','#8a2b2b','#22222e'];
+let SOUND = true;
+
+// ---------- audio ----------
+let AC = null;
+function beep(f, d, type, g){
+  if(!SOUND) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o = AC.createOscillator(), gn = AC.createGain();
+    o.type = type||'square'; o.frequency.value = f;
+    gn.gain.setValueAtTime(g||0.05, AC.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + (d||0.08));
+    o.connect(gn); gn.connect(AC.destination); o.start(); o.stop(AC.currentTime + (d||0.08));
+  }catch(e){}
+}
+const sfx = {
+  shoot(){ beep(220, 0.07, 'square', 0.06); },
+  hit(){ beep(520, 0.05, 'square', 0.05); },
+  rail(){ beep(180, 0.04, 'square', 0.03); },
+  pocket(){ beep(880, 0.12, 'sine', 0.09); setTimeout(()=>beep(1320, 0.14, 'sine', 0.07), 70); },
+  push(){ beep(120, 0.1, 'sawtooth', 0.07); },
+  foul(){ beep(140, 0.2, 'sawtooth', 0.06); }
+};
+
+// ---------- state ----------
+let balls = [], tanks = [], shells = [], score = [0,0], over = false, msgTimer = null;
+function setMsg(t, hold){
+  document.getElementById('msg').textContent = t;
+  if(msgTimer) clearTimeout(msgTimer);
+  if(!hold) msgTimer = setTimeout(()=>{ document.getElementById('msg').textContent = 'First to 5 balls wins.'; }, 3400);
+}
+function makeBall(x, y, color, cue){
+  return { x, y, vx:0, vy:0, r:BALL_R, color, cue:!!cue, tag:-1, tagT:0, gone:false };
+}
+function rack(){
+  balls = [];
+  const cy = TY + TH/2;
+  balls.push(makeBall(TX + TW*0.25, cy, '#f4f4f8', true));
+  const rx = TX + TW*0.68;
+  const layout = [[0,0],[1,-0.62],[1,0.62],[2,-1.24],[2,0],[2,1.24],[3,-0.62],[3,0.62]];
+  layout.forEach((p,i)=>{
+    balls.push(makeBall(rx + p[0]*(BALL_R*2+1.5), cy + p[1]*(BALL_R*2+1.5), BALL_COLORS[i], false));
+  });
+}
+function makeTank(x, y, color, dark){
+  return { x, y, vx:0, vy:0, r:TANK_R, angle:0, turret:0, cool:0, stun:0, color, dark, keys:{up:false,down:false,left:false,right:false}, fire:false };
+}
+function newMatch(){
+  rack();
+  score = [0,0]; over = false; shells = [];
+  tanks = [
+    makeTank(TX+90, TY+TH/2, '#e84040', '#8f2323'),
+    makeTank(TX+TW-90, TY+TH/2, '#2456e8', '#16337f')
+  ];
+  tanks[0].angle = 0; tanks[0].turret = 0;
+  tanks[1].angle = Math.PI; tanks[1].turret = Math.PI;
+  document.getElementById('overoverlay').classList.remove('show');
+  setMsg('First to 5 balls wins. Shoot the cue ball!', true);
+  updateHUD();
+}
+function updateHUD(){
+  document.getElementById('score1').textContent = 'RED ' + score[0];
+  document.getElementById('score2').textContent = score[1] + ' BLUE';
+}
+
+// ---------- physics ----------
+const clamp = (v,a,b)=>Math.max(a, Math.min(b, v));
+function step(dt){
+  if(over) return;
+  // tanks
+  for(let i=0;i<2;i++){
+    const t = tanks[i];
+    let ax = 0, ay = 0;
+    if(t.stun>0) t.stun -= dt;
+    const k = t.keys, power = t.stun>0? 0.25 : 1;
+    if(k.up) ay -= 1; if(k.down) ay += 1; if(k.left) ax -= 1; if(k.right) ax += 1;
+    if(ax||ay){
+      const m = Math.hypot(ax,ay); ax/=m; ay/=m;
+      t.vx += ax * 950 * power * dt; t.vy += ay * 950 * power * dt;
+      const want = Math.atan2(ay, ax);
+      let d = want - t.turret;
+      while(d>Math.PI) d -= 2*Math.PI; while(d<-Math.PI) d += 2*Math.PI;
+      t.turret += d * Math.min(1, dt*11);
+      t.angle = t.turret;
+    }
+    const damp = Math.pow(0.12, dt);
+    t.vx *= damp; t.vy *= damp;
+    const sp = Math.hypot(t.vx, t.vy), MAX = 215;
+    if(sp>MAX){ t.vx = t.vx/sp*MAX; t.vy = t.vy/sp*MAX; }
+    t.x += t.vx*dt; t.y += t.vy*dt;
+    t.x = clamp(t.x, TX+t.r, TX+TW-t.r); t.y = clamp(t.y, TY+t.r, TY+TH-t.r);
+    if(t.cool>0) t.cool -= dt;
+    if(t.fire && t.cool<=0){
+      t.cool = 0.38;
+      shells.push({ x:t.x + Math.cos(t.turret)*(t.r+8), y:t.y + Math.sin(t.turret)*(t.r+8),
+                    vx:Math.cos(t.turret)*760, vy:Math.sin(t.turret)*760, owner:i });
+      sfx.shoot();
+    }
+  }
+  // tank vs tank
+  collideCircles(tanks[0], tanks[1], 0.7);
+  // shells
+  for(const s of [...shells]){
+    s.x += s.vx*dt; s.y += s.vy*dt;
+    let dead = false;
+    if(s.x<TX-14||s.x>TX+TW+14||s.y<TY-14||s.y>TY+TH+14) dead = true;
+    if(!dead) for(const b of balls){
+      if(b.gone) continue;
+      if(Math.hypot(b.x-s.x, b.y-s.y) < b.r+5){
+        const m = Math.hypot(s.vx, s.vy);
+        b.vx += s.vx/m * 470; b.vy += s.vy/m * 470;
+        b.tag = s.owner; b.tagT = performance.now();
+        sfx.hit(); dead = true; break;
+      }
+    }
+    if(!dead) for(let i=0;i<2;i++){
+      const t = tanks[i];
+      if(i===s.owner) continue;
+      if(Math.hypot(t.x-s.x, t.y-s.y) < t.r+5){
+        const m = Math.hypot(s.vx, s.vy);
+        t.vx += s.vx/m * 400; t.vy += s.vy/m * 400; t.stun = 0.45;
+        sfx.push(); setMsg((i===0?'RED':'BLUE') + ' tank shoved!');
+        dead = true; break;
+      }
+    }
+    if(dead) shells.splice(shells.indexOf(s), 1);
+  }
+  // balls
+  const bdamp = Math.pow(0.35, dt);
+  for(const b of balls){
+    if(b.gone) continue;
+    b.vx *= bdamp; b.vy *= bdamp;
+    if(Math.hypot(b.vx,b.vy) < 4){ b.vx = 0; b.vy = 0; }
+    b.x += b.vx*dt; b.y += b.vy*dt;
+    // pockets
+    for(const p of POCKETS){
+      if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R*0.92){ pocketBall(b); break; }
+    }
+    if(b.gone) continue;
+    // rails
+    if(b.x < TX+b.r){ b.x = TX+b.r; b.vx = Math.abs(b.vx)*0.92; sfx.rail(); }
+    if(b.x > TX+TW-b.r){ b.x = TX+TW-b.r; b.vx = -Math.abs(b.vx)*0.92; sfx.rail(); }
+    if(b.y < TY+b.r){ b.y = TY+b.r; b.vy = Math.abs(b.vy)*0.92; sfx.rail(); }
+    if(b.y > TY+TH-b.r){ b.y = TY+TH-b.r; b.vy = -Math.abs(b.vy)*0.92; sfx.rail(); }
+  }
+  // ball vs ball (tag propagates to whichever was struck)
+  for(let i=0;i<balls.length;i++) for(let j=i+1;j<balls.length;j++){
+    const a = balls[i], b = balls[j];
+    if(a.gone||b.gone) continue;
+    const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy), min = a.r+b.r;
+    if(d>0 && d<min){
+      const nx = dx/d, ny = dy/d, overlap = (min-d)/2;
+      a.x -= nx*overlap; a.y -= ny*overlap; b.x += nx*overlap; b.y += ny*overlap;
+      const rvx = b.vx-a.vx, rvy = b.vy-a.vy, rel = rvx*nx + rvy*ny;
+      if(rel<0){
+        const imp = -(1+0.96)*rel/2;
+        a.vx -= imp*nx; a.vy -= imp*ny; b.vx += imp*nx; b.vy += imp*ny;
+        if(a.tagT > b.tagT){ b.tag = a.tag; b.tagT = a.tagT; }
+        else if(b.tagT > a.tagT){ a.tag = b.tag; a.tagT = b.tagT; }
+        sfx.hit();
+      }
+    }
+  }
+  // balls vs tanks
+  for(const b of balls){
+    if(b.gone) continue;
+    for(const t of tanks){
+      const dx = b.x-t.x, dy = b.y-t.y, d = Math.hypot(dx,dy), min = b.r+t.r;
+      if(d>0 && d<min){
+        const nx = dx/d, ny = dy/d;
+        b.x = t.x + nx*min; b.y = t.y + ny*min;
+        const rel = (b.vx-t.vx)*nx + (b.vy-t.vy)*ny;
+        if(rel<0){ b.vx -= (1.9)*rel*nx; b.vy -= (1.9)*rel*ny; }
+        b.vx += t.vx*0.25; b.vy += t.vy*0.25;
+        t.vx -= nx*22; t.vy -= ny*22;
+      }
+    }
+  }
+}
+function collideCircles(a, b, rest){
+  const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy), min = a.r+b.r;
+  if(d>0 && d<min){
+    const nx = dx/d, ny = dy/d, overlap = (min-d)/2;
+    a.x -= nx*overlap; a.y -= ny*overlap; b.x += nx*overlap; b.y += ny*overlap;
+    const rel = (b.vx-a.vx)*nx + (b.vy-a.vy)*ny;
+    if(rel<0){ const imp = -(1+rest)*rel/2; a.vx -= imp*nx; a.vy -= imp*ny; b.vx += imp*nx; b.vy += imp*ny; }
+  }
+}
+function pocketBall(b){
+  b.gone = true; b.vx = b.vy = 0;
+  if(b.cue){
+    const other = b.tag===0? 1 : 0;
+    if(b.tag>=0){ score[other]++; setMsg('Scratch! Point to ' + (other===0?'RED':'BLUE') + '.'); }
+    else setMsg('Scratch! Cue ball back on the table.');
+    sfx.foul();
+    setTimeout(()=>{ if(!over){ respawnCue(); } }, 900);
+  } else {
+    if(b.tag>=0){ score[b.tag]++; setMsg((b.tag===0?'RED':'BLUE') + ' sinks one! ' + score[0] + ' - ' + score[1]); }
+    else setMsg('A ball drops with no shot behind it. No point.');
+    sfx.pocket();
+  }
+  updateHUD(); checkWin();
+}
+function respawnCue(){
+  const cue = balls.find(b=>b.cue);
+  let x = TX + TW*0.25, y = TY + TH/2;
+  const clear = (x,y)=> balls.every(b=> b.gone || b===cue || Math.hypot(b.x-x,b.y-y) > 26)
+    && tanks.every(t=> Math.hypot(t.x-x,t.y-y) > 42);
+  if(!clear(x,y)){
+    outer: for(let yy=TY+30; yy<TY+TH; yy+=24) for(let xx=TX+30; xx<TX+TW*0.5; xx+=24)
+      if(clear(xx,yy)){ x=xx; y=yy; break outer; }
+  }
+  cue.x = x; cue.y = y; cue.vx = cue.vy = 0; cue.tag = -1; cue.tagT = 0; cue.gone = false;
+}
+function checkWin(){
+  const left = balls.filter(b=>!b.cue && !b.gone).length;
+  if(score[0]>=5 || score[1]>=5 || left===0){
+    over = true;
+    const w = score[0]===score[1]? 'A TIE!' : (score[0]>score[1]? 'RED WINS!' : 'BLUE WINS!');
+    document.getElementById('winner').textContent = w + '  ' + score[0] + ' - ' + score[1];
+    document.getElementById('overoverlay').classList.add('show');
+  }
+}
+
+// ---------- render ----------
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // wood + cushion
+  ctx.fillStyle = '#6b4226'; roundRect(28,28,TW+144,TH+144,18); ctx.fill();
+  ctx.fillStyle = '#0a5c2e'; roundRect(TX-16,TY-16,TW+32,TH+32,12); ctx.fill();
+  ctx.fillStyle = '#0d6e37'; ctx.fillRect(TX,TY,TW,TH);
+  // head string + spot
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(TX+TW*0.25, TY); ctx.lineTo(TX+TW*0.25, TY+TH); ctx.stroke();
+  // pockets
+  for(const p of POCKETS){
+    ctx.fillStyle = '#0a0a12'; ctx.beginPath(); ctx.arc(p.x,p.y,POCKET_R,0,7); ctx.fill();
+    ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x,p.y,POCKET_R,0,7); ctx.stroke();
+  }
+  // balls
+  for(const b of balls){
+    if(b.gone) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(b.x+2,b.y+3,b.r,0,7); ctx.fill();
+    ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(b.x-3.5,b.y-3.5,3,0,7); ctx.fill();
+    if(b.tag>=0 && Math.hypot(b.vx,b.vy)>10){
+      ctx.strokeStyle = b.tag===0? '#ff6b6b':'#6bb8ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r+3,0,7); ctx.stroke();
+    }
+  }
+  // shells
+  for(const s of shells){
+    ctx.fillStyle = s.owner===0? '#ffb3b3':'#b3d9ff';
+    ctx.beginPath(); ctx.arc(s.x,s.y,4,0,7); ctx.fill();
+  }
+  // tanks
+  for(let i=0;i<2;i++){
+    const t = tanks[i];
+    ctx.save(); ctx.translate(t.x, t.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(2,3,t.r,0,7); ctx.fill();
+    ctx.rotate(t.angle);
+    ctx.fillStyle = t.dark; ctx.fillRect(-t.r, -t.r+2, t.r*2, t.r*2-4);
+    ctx.fillStyle = t.color; ctx.fillRect(-t.r+3, -t.r+5, t.r*2-6, t.r*2-10);
+    ctx.restore();
+    ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.turret);
+    ctx.fillStyle = t.dark; ctx.fillRect(0, -3.5, t.r+13, 7);
+    ctx.fillStyle = t.color; ctx.beginPath(); ctx.arc(0,0,9.5,0,7); ctx.fill();
+    ctx.strokeStyle = '#101018'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0,0,9.5,0,7); ctx.stroke();
+    ctx.restore();
+    if(t.stun>0){ ctx.fillStyle = '#ffd23e'; ctx.font = 'bold 13px monospace'; ctx.fillText('!', t.x-2, t.y-t.r-6); }
+  }
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+
+// ---------- input ----------
+const KEYMAP = [
+  { KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right' },
+  { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right' }
+];
+document.addEventListener('keydown', e=>{
+  for(let i=0;i<2;i++){
+    const m = KEYMAP[i];
+    if(m[e.code]){ tanks[i].keys[m[e.code]] = true; e.preventDefault(); }
+  }
+  if(e.code==='KeyF' || e.code==='Space'){ tanks[0].fire = true; if(e.code==='Space') e.preventDefault(); }
+  if(e.code==='Enter' || e.code==='Comma'){ tanks[1].fire = true; e.preventDefault(); }
+});
+document.addEventListener('keyup', e=>{
+  for(let i=0;i<2;i++){
+    const m = KEYMAP[i];
+    if(m[e.code]) tanks[i].keys[m[e.code]] = false;
+  }
+  if(e.code==='KeyF' || e.code==='Space') tanks[0].fire = false;
+  if(e.code==='Enter' || e.code==='Comma') tanks[1].fire = false;
+});
+// touch: drag on your half to drive
+const sticks = [null, null];
+function canvasPos(e){
+  const r = cv.getBoundingClientRect();
+  return { x:(e.clientX-r.left) * (cv.width/r.width), y:(e.clientY-r.top) * (cv.height/r.height) };
+}
+cv.addEventListener('pointerdown', e=>{
+  const p = canvasPos(e), side = p.x < cv.width/2? 0 : 1;
+  sticks[side] = { id:e.pointerId, ox:p.x, oy:p.y };
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e=>{
+  for(let i=0;i<2;i++){
+    const s = sticks[i];
+    if(s && s.id===e.pointerId){
+      const p = canvasPos(e), dx = p.x-s.ox, dy = p.y-s.oy, m = Math.hypot(dx,dy);
+      const t = tanks[i];
+      t.keys.left = m>14 && dx < -m*0.38; t.keys.right = m>14 && dx > m*0.38;
+      t.keys.up = m>14 && dy < -m*0.38; t.keys.down = m>14 && dy > m*0.38;
+    }
+  }
+});
+function stickEnd(e){
+  for(let i=0;i<2;i++){
+    if(sticks[i] && sticks[i].id===e.pointerId){
+      sticks[i] = null;
+      tanks[i].keys = {up:false,down:false,left:false,right:false};
+    }
+  }
+}
+cv.addEventListener('pointerup', stickEnd);
+cv.addEventListener('pointercancel', stickEnd);
+function bindFire(id, i){
+  const el = document.getElementById(id);
+  el.addEventListener('pointerdown', e=>{ e.preventDefault(); tanks[i].fire = true; });
+  el.addEventListener('pointerup', ()=>{ tanks[i].fire = false; });
+  el.addEventListener('pointerleave', ()=>{ tanks[i].fire = false; });
+}
+bindFire('fire1', 0); bindFire('fire2', 1);
+document.getElementById('newbtn').addEventListener('click', newMatch);
+document.getElementById('againbtn').addEventListener('click', newMatch);
+document.getElementById('soundbtn').addEventListener('click', function(){ SOUND = !SOUND; this.textContent = SOUND? 'SOUND ON':'SOUND OFF'; });
+document.getElementById('helplink').addEventListener('click', e=>{ e.preventDefault(); document.getElementById('helpoverlay').classList.add('show'); });
+document.getElementById('helpclose').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.remove('show'));
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now){
+  let dt = Math.min(0.033, (now-last)/1000); last = now;
+  step(dt/2); step(dt/2);
+  draw();
+  requestAnimationFrame(frame);
+}
+newMatch();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

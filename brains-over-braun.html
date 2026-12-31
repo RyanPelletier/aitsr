@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Brains Over Braun</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:#0b0b14; color:#e8e4d8; font-family:'Courier New', monospace; display:flex; flex-direction:column; align-items:center; min-height:100vh; padding:8px; user-select:none; }
+  #wrap { width:100%; max-width:560px; }
+  #hud { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+  .bar { flex:1; min-width:110px; }
+  .bar .lbl { font-size:11px; letter-spacing:1px; margin-bottom:2px; display:flex; justify-content:space-between; }
+  .track { height:12px; background:#26263a; border:2px solid #45456a; image-rendering:pixelated; }
+  .fill { height:100%; transition:width .15s; }
+  #hpfill { background:#e33e4e; }
+  #mpfill { background:#3e8ee3; }
+  #roombox { font-size:13px; text-align:center; line-height:1.5; }
+  #armor { display:flex; gap:4px; }
+  .slot { width:26px; height:26px; border:2px solid #45456a; background:#1a1a2c; display:flex; align-items:center; justify-content:center; font-size:13px; }
+  .slot.runic { border-color:#3e8ee3; color:#7db8ff; }
+  .slot.elven { border-color:#4ec94e; color:#8ff08f; }
+  .slot.glad  { border-color:#e33e4e; color:#ff9a7d; }
+  #boardwrap { position:relative; }
+  #bars { position:absolute; bottom:0; left:0; right:0; display:flex; gap:10px; padding:5px 8px; background:rgba(8,8,18,0.72); }
+  #selector { display:flex; gap:5px; margin-top:8px; }
+  .selbtn { width:52px; background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-size:17px; cursor:pointer; font-family:inherit; }
+  .selbtn:active { background:#3a3355; }
+  #dashboard { display:flex; justify-content:space-between; align-items:center; margin-top:12px; gap:8px; }
+  #statsline { font-size:12px; color:#b9b4a4; letter-spacing:1px; }
+  canvas { width:100%; display:block; background:#10101c; border:3px solid #45456a; image-rendering:pixelated; touch-action:none; }
+  #log { min-height:20px; font-size:13px; color:#ffd97d; margin:6px 2px 2px; text-align:center; }
+  #abilities { display:flex; gap:5px; margin-top:6px; flex-wrap:wrap; }
+  .ab { flex:1; min-width:96px; background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-family:inherit; font-size:11px; padding:6px 2px; cursor:pointer; text-align:center; line-height:1.45; }
+  .ab b { font-size:12px; display:block; }
+  .ab:disabled { opacity:.38; cursor:default; }
+  .ab.active { border-color:#ffd97d; background:#3a3355; }
+  .ab.targeting { border-color:#ff7dd9; background:#452a44; }
+  #controls { display:flex; justify-content:space-between; align-items:flex-start; margin-top:10px; gap:8px; }
+  #controls #log { flex:1; text-align:left; margin:0; align-self:center; }
+  #dpad { margin-top:8px; }
+  #dpad { display:grid; grid-template-columns:repeat(3,52px); grid-template-rows:repeat(3,52px); gap:4px; }
+  .dbtn { background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-size:20px; cursor:pointer; font-family:inherit; }
+  .dbtn:active { background:#3a3355; }
+  #actbtns { display:flex; flex-direction:column; gap:6px; }
+  .abtn { background:#1d1d33; border:2px solid #45456a; color:#e8e4d8; font-family:inherit; font-size:13px; padding:12px 10px; cursor:pointer; min-width:86px; }
+  .abtn:active { background:#3a3355; }
+  #helpbtn { background:#1d1d33; border:2px solid #45456a; color:#ffd97d; width:34px; height:34px; font-size:16px; cursor:pointer; font-family:inherit; }
+  .overlay { position:fixed; inset:0; background:rgba(5,5,12,.88); display:none; align-items:center; justify-content:center; z-index:10; padding:16px; }
+  .overlay.show { display:flex; }
+  .panel { background:#14142a; border:3px solid #45456a; max-width:520px; width:100%; max-height:88vh; overflow-y:auto; padding:18px; font-size:13px; line-height:1.65; }
+  .panel h2 { color:#ffd97d; font-size:17px; margin-bottom:8px; text-align:center; }
+  .panel h3 { color:#7db8ff; font-size:13px; margin:12px 0 4px; }
+  .panel button { background:#3a3355; border:2px solid #ffd97d; color:#fff; font-family:inherit; font-size:14px; padding:9px 22px; cursor:pointer; display:block; margin:14px auto 0; }
+  .kbd { background:#26263a; border:1px solid #45456a; padding:0 5px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div id="armor">
+      <div class="slot" id="slot-helmet" title="Helmet">🪖</div>
+      <div class="slot" id="slot-chest" title="Chest">🦺</div>
+      <div class="slot" id="slot-legs" title="Legs">👖</div>
+      <div class="slot" id="slot-arms" title="Arms">🧤</div>
+    </div>
+    <button id="helpbtn" title="Help">?</button>
+  </div>
+  <div id="boardwrap">
+  <canvas id="game" width="576" height="448"></canvas>
+  <div id="bars">
+    <div class="bar"><div class="lbl"><span>HP</span><span id="hpnum"></span></div><div class="track"><div class="fill" id="hpfill"></div></div></div>
+    <div class="bar"><div class="lbl"><span>MANA</span><span id="mpnum"></span></div><div class="track"><div class="fill" id="mpfill"></div></div></div>
+  </div>
+  </div>
+    <div id="dpad">
+      <div></div><button class="dbtn" data-dir="up">▲</button><div></div>
+      <button class="dbtn" data-dir="left">◀</button><div></div><button class="dbtn" data-dir="right">▶</button>
+      <div></div><button class="dbtn" data-dir="down">▼</button><div></div>
+    </div>
+  <div id="selector"></div>
+  <div id="controls">
+    <div id="log">Find the gold door. Clear the room, grab the chest.</div>
+    <div id="actbtns">
+      <button class="abtn" id="atkbtn">ATTACK</button>
+      <button class="abtn" id="actbtn">ACTION</button>
+      <button class="abtn" id="waitbtn">WAIT</button>
+    </div>
+  </div>
+  <div id="dashboard">
+    <div id="statsline">ROOM <b id="roomnum">1</b> &middot; TIME <b id="stattime">0</b>s &middot; SLAIN <b id="statkills">0</b><span id="statweapons"></span></div>
+    <button class="abtn" id="soundbtn" style="min-width:0; padding:8px 10px; font-size:12px;">SOUND ON</button>
+  </div>
+</div>
+
+<div class="overlay" id="helpoverlay">
+  <div class="panel">
+    <h2>BRAINS OVER BRAUN</h2>
+    <p>Explore room by room. Every move you make is 1 moment — enemies get a move for every moment you spend. Sneak, fight, or possess your way to the gold door.</p>
+    <h3>CONTROLS</h3>
+    <p><span class="kbd">↑←↓→</span> / <span class="kbd">WASD</span> move (walking into an enemy attacks it)<br>
+    <span class="kbd">SPACE</span> attack in the direction you face<br>
+    <span class="kbd">E</span> action: open a chest next to you<br>
+    <span class="kbd">.</span> wait a moment &nbsp; <span class="kbd">1–5</span> cast abilities<br>
+    Touch: D-pad and buttons work. The mana selector cycles spells with its arrows — tap the spell name to cast it. For Teleport, tap a highlighted tile.</p>
+    <h3>ABILITIES (mana)</h3>
+    <p>1 POWER (20) — 3x sword damage for 5 moments<br>
+    2 INVISIBLE (30) — unseen for 5 moves. Attacking breaks it.<br>
+    3 TELEPORT (25) — jump to any floor within 5 squares<br>
+    4 HEAL (40) — restore 50% of your max health<br>
+    5 POSSESS (50) — control the nearest enemy for 5 moves. It can attack its own kind. Your body waits, untouched.</p>
+    <h3>ARMOR</h3>
+    <p>Chests hold mana vials (full refill) or armor: helmet, chest, legs, arms. You keep every piece you find - tap an armor slot to choose which piece is active there. Each active piece multiplies your max health by 1.2 and grants 1/4 of its set bonus:<br>
+    RUNIC - mana regen +25% per piece (full set x2)<br>
+    ELVEN - speed +25% per piece (full set: 2 moves per enemy move)<br>
+    GLADIATOR - strength +25% per piece (full set x2, stacks with Power)</p>
+    <h3>ENEMIES</h3>
+    <p>Goblins and skeletons: 3-5 HP, 1 damage. GIANTS: 4-7 HP, hit for 2, but move only every other second. SNAKELINGS: 1-2 HP, move 3 squares a second, and their bite poisons you for 1 HP per second until you cast Heal. Everything hunts you - but at low health it retreats and heals 0.5 HP per moment. Don't let them recover.</p>
+    <p><b>Every 5th room is a boss</b> - 15 HP, and bosses never retreat or heal. The DEMON teleports and sees through invisibility. The BLACK KNIGHT moves 3 squares a second, hits for 2, and poisons. The DOUPLING makes a 2 HP copy of itself every 3 seconds. The MASTER ARCHER shoots from up to 4 squares away.</p>
+    <p><b>Boss weapons:</b> Demon drops BLOOD GAUNTLETS (every kill restores 20 HP). Knight drops the BLACK SWORD (your strikes poison). Doupling drops the DUPLICATION CROWN (adds the DUPLICATE spell, 50 mana - a copy of you that fights beside you). Archer drops the BOW (Attack shoots the nearest enemy within 4 squares).</p>
+    <button id="helpclose">CLOSE</button>
+  </div>
+</div>
+
+<div class="overlay" id="overoverlay">
+  <div class="panel" style="text-align:center">
+    <h2>YOU DIED</h2>
+    <p id="overstats" style="font-size:15px; line-height:1.8"></p>
+    <button id="restartbtn">TRY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- basics ----------
+const COLS = 18, ROWS = 14, TILE = 32;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const DIRS = { up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
+const rand = (a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const manh=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+
+// ---------- audio (tiny 8-bit blips) ----------
+let AC=null, SOUND_ON=true;
+function beep(f,d,type='square',v=0.05){
+  if(!SOUND_ON) return;
+  try{
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.value=f; g.gain.value=v;
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime+d);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+d);
+  }catch(e){}
+}
+const sfx = {
+  hit(){ beep(220,0.08); }, hurt(){ beep(110,0.15,'sawtooth',0.07); },
+  kill(){ beep(520,0.07); setTimeout(()=>beep(760,0.1),60); },
+  chest(){ beep(660,0.08); setTimeout(()=>beep(880,0.12),70); },
+  door(){ beep(392,0.1); setTimeout(()=>beep(523,0.14),90); },
+  cast(){ beep(840,0.09,'triangle',0.06); }, deny(){ beep(140,0.1,'sawtooth',0.05); },
+  step(){ beep(180,0.03,'square',0.02); }
+};
+
+// ---------- sprites (12x12 pixel maps) ----------
+const PAL = { '.':null, K:'#14141f', W:'#f2f2f2', S:'#f0c08a', T:'#2ec4b6', D:'#1d7a72',
+  B:'#5b8dd9', G:'#57cc4e', d:'#2e7d2e', R:'#e33e4e', O:'#f08c2e', Y:'#ffd23e',
+  P:'#b06ee8', V:'#6a4ec9', E:'#2b2b3d', C:'#8a5a2b', c:'#c98d4b', M:'#9aa3b2' };
+const SPRITES = {
+  player: [
+    "............","....TTTT....","...TTTTTT...","...TSSSST...","...SSSSSS...",
+    "...TTTTTT...","..TTTTTTTT..","..T.TTTT.T..","...TTTTTT...","....D..D....",
+    "...DD...DD..","...KK...KK.."],
+  playerPower: [
+    "............","....TTTT....","...TTTTTT...","...TSSSST...","...SSSSSS...",
+    "...TTTTTT...","..TTTTTTTO..","..T.TTTTO...","...TTTTTT...","....D..D....",
+    "...DD...DD..","...KK...KK.."],
+  goblin: [
+    "............","...G....G...","....GGGG....","...GGGGGG...","..GGRRGGGG..",
+    "...GGGGGG...","....GGGG....","...dddddd...","..d.dddd.d..","...d....d...",
+    "...d....d...","..KK....KK.."],
+  skeleton: [
+    "............","...WWWWWW...","..WWWWWWWW..","..WKWWKWW...","..WWWWWWWW..",
+    "...W.WW.W...","....WWWW....","...EEEEEE...","..E.EEEE.E..","....E..E....",
+    "...E....E...","..KK....KK.."],
+  giant: [
+    "............","..OOOOOOOO..",".OOOOOOOOOO.",".OWKOOOOKWO.",".OOOOOOOOOO.",
+    "..OOYYYYOO..","...OOOOOO...","..CCCCCCCC..",".CCCCCCCCCC.",".C.CCCCCc.C.",
+    "...CC..CC...","...KK...KK.."],
+  snakeling: [
+    "............","............","...PPPPP....","..PPPPPPP...","..PYPPPYP...",
+    "..PPPPPP....",".PP..PPPP...",".PP....PP...","..PP..PP....","...PPPP.....",
+    "............","............"],
+  demon: [
+    "Y..........Y","YY........YY",".RRRRRRRRRR.",".RKRRRRRRKR.",".RRRRRRRRRR.",
+    "..RRYYYYRR..","...RRRRRR...","..KRRRRRRK..",".KKRRRRRRKK.",".K.KRKKRK.K.",
+    "....R..R....","...KK..KK..."],
+  knight: [
+    ".....RR.....","....KKKK....","...KKKKKK...","...KWWWWK...","...KKKKKK...",
+    "....KKKK....","..KKKKKKKK..",".KKKKKKKKKK.",".K.KKKKKK.K.","...KKKKKK...",
+    "...KK..KK...","...KK..KK..."],
+  doupling: [
+    "............","..VV....VV..",".VVVV..VVVV.",".VKV....VKV.",".VVVV..VVVV.",
+    "...VVVVVV...","..VVVVVVVV..","..VVVVVVVV..","...V....V...","...V....V...",
+    "..VV....VV..","............"],
+  archer: [
+    "....GGGG....","...GGGGGG...","...GSSSSG...","...GSSSSG...","....GGGG....",
+    "..BBBBBB.B..",".BBBBBBB..B.",".B.BBBBB...B","...BBBB....B","...BB.BB....",
+    "...B...B....","..BB...BB..."],
+  chest: [
+    "............","............","..CCCCCCCC..",".CCCCCCCCCC.",".CcYYYYYYcC.",
+    ".CcCYYYYCcC.","..CCCCCCCC..","..CCCCCCCC..","..CCCCCCCC..","............","............","............"],
+  doorIn: [
+    ".KKKKKKKKKK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCYYCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",
+    ".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KCCCCCCCCK.",".KKKKKKKKKK."],
+  doorOut: [
+    ".KKKKKKKKKK.",".KYYYYYYYYK.",".KYOOOOOOYK.",".KYOYYYYOYK.",".KYOYKKYOYK.",
+    ".KYOYYYYOYK.",".KYOOOOOOYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KYYYYYYYYK.",".KKKKKKKKKK."]
+};
+function drawSprite(name, px, py, tint, scale){
+  const map = SPRITES[name]; if(!map) return;
+  const S = TILE*(scale||1), s = S/12, ox = px-(S-TILE)/2, oy = py-(S-TILE)/2;
+  for(let y=0;y<12;y++) for(let x=0;x<12;x++){
+    const ch = map[y][x], col = PAL[ch];
+    if(!col) continue;
+    ctx.fillStyle = tint || col;
+    ctx.fillRect(ox + x*s, oy + y*s, Math.ceil(s), Math.ceil(s));
+  }
+}
+// ---------- game state ----------
+const ABILITIES = [
+  { name:'POWER',     cost:20, desc:'3x dmg, 5 moments' },
+  { name:'INVIS',     cost:30, desc:'unseen, 5 moves' },
+  { name:'TELEPORT',  cost:25, desc:'jump 5 squares' },
+  { name:'HEAL',      cost:40, desc:'+50% health' },
+  { name:'POSSESS',   cost:50, desc:'control enemy, 5 moves' },
+  { name:'DUPLICATE', cost:50, desc:'a copy of you fights (needs crown)' },
+];
+const SETS = ['runic','elven','glad'];
+const SETNAME = { runic:'Runic', elven:'Elven', glad:'Gladiator' };
+const BOSS_ORDER = ['archer','knight','doupling','demon']; // matches the Space rotation (Archer first, room 5)
+const BOSSNAME = { demon:'THE DEMON', knight:'THE BLACK KNIGHT', doupling:'THE DOUPLING', archer:'THE MASTER ARCHER' };
+const WEAPON_FOR = { demon:'gauntlets', knight:'blacksword', doupling:'crown', archer:'bow' };
+const WEAPONNAME = { gauntlets:'BLOOD GAUNTLETS', blacksword:'BLACK SWORD', crown:'DUPLICATION CROWN', bow:'BOW' };
+const SLOTS = ['helmet','chest','legs','arms'];
+let G = null, blink = false;
+
+function setLog(t){ document.getElementById('log').textContent = t; }
+
+function newGame(){
+  G = { room:1, hp:10, maxhp:10, mana:60, maxmana:100,
+    armor:{ helmet:null, chest:null, legs:null, arms:null },
+    inv:{ helmet:[], chest:[], legs:[], arms:[] },
+    power:0, invis:0, possess:0, possessed:null, poisoned:false, pace:0,
+    weapons:{ bow:false, blacksword:false, crown:false, gauntlets:false }, clone:null,
+    kills:0, chests:0, time:0, sel:0, over:false, targeting:false, tc:{x:0,y:0}, actions:0,
+    px:1, py:1, face:'down', grid:[], enemies:[], chest:null, entrance:null, exit:null };
+  genRoom();
+  setLog('Find the gold door. Clear the room, grab the chest.');
+  updateHUD(); draw();
+}
+
+// ---------- room generation ----------
+function genRoom(){
+  let ok = false, tries = 0;
+  while(!ok && tries++ < 60){
+    const grid = [];
+    for(let y=0;y<ROWS;y++){ grid.push([]); for(let x=0;x<COLS;x++)
+      grid[y].push((x===0||y===0||x===COLS-1||y===ROWS-1)?1:0); }
+    // interior obstacle blocks
+    const nBlocks = rand(6,10);
+    for(let i=0;i<nBlocks;i++){
+      const w = Math.random()<0.35?2:1, h = Math.random()<0.35?2:1;
+      const bx = rand(2,COLS-2-w), by = rand(2,ROWS-2-h);
+      for(let y=by;y<by+h;y++) for(let x=bx;x<bx+w;x++) grid[y][x]=1;
+    }
+    // doors: entrance and exit on different walls
+    const sides = [0,1,2,3].sort(()=>Math.random()-0.5);
+    const doorOn = side => side===0?{x:rand(2,COLS-3),y:0} : side===1?{x:COLS-1,y:rand(2,ROWS-3)}
+                     : side===2?{x:rand(2,COLS-3),y:ROWS-1} : {x:0,y:rand(2,ROWS-3)};
+    const ent = doorOn(sides[0]), ext = doorOn(sides[1]);
+    grid[ent.y][ent.x]=0; grid[ext.y][ext.x]=0;
+    const inward = d => d.y===0?{x:d.x,y:1} : d.y===ROWS-1?{x:d.x,y:ROWS-2} : d.x===0?{x:1,y:d.y} : {x:COLS-2,y:d.y};
+    const spawn = inward(ent), exitIn = inward(ext);
+    grid[spawn.y][spawn.x]=0; grid[exitIn.y][exitIn.x]=0;
+    const floors = [];
+    for(let y=1;y<ROWS-1;y++) for(let x=1;x<COLS-1;x++) if(!grid[y][x]) floors.push({x,y});
+    const far = floors.filter(f=>manh(f,spawn)>=5);
+    const chest = far.length? far[rand(0,far.length-1)] : floors[rand(0,floors.length-1)];
+    // enemies (every 5th room: a boss, alone)
+    const enemies = [], used = new Set([spawn.x+','+spawn.y, chest.x+','+chest.y, exitIn.x+','+exitIn.y]);
+    if(G.room % 5 === 0){
+      const kind = BOSS_ORDER[(G.room/5 - 1) % 4];
+      const spots = floors.filter(f=>manh(f,spawn)>=4 && !used.has(f.x+','+f.y));
+      const s = spots.length? spots[rand(0,spots.length-1)] : floors[rand(0,floors.length-1)];
+      enemies.push({ x:s.x, y:s.y, hp:15, maxhp:15, skin:kind, boss:kind, id:0, acts:0, dupT:0 });
+    } else for(let i=0, nE = G.room===1? rand(1,2) : rand(1,3); i<nE; i++){
+      const spots = floors.filter(f=>manh(f,spawn)>=4 && !used.has(f.x+','+f.y));
+      if(!spots.length) break;
+      const s = spots[rand(0,spots.length-1)]; used.add(s.x+','+s.y);
+      const r = Math.random();
+      let kind, hp;
+      if(G.room>1 && r>=0.78){ kind='snakeling'; hp=rand(1,2); }
+      else if(G.room>1 && r>=0.55){ kind='giant'; hp=rand(4,7); }
+      else { kind = Math.random()<0.5?'goblin':'skeleton'; hp=rand(3,5); }
+      enemies.push({ x:s.x, y:s.y, hp, maxhp:hp, skin:kind, id:i });
+    }
+    // connectivity: BFS from spawn must reach chest, exit, every enemy
+    const reach = bfsReach(grid, spawn, new Set([ent.x+','+ent.y, ext.x+','+ext.y]));
+    ok = reach.has(chest.x+','+chest.y) && reach.has(exitIn.x+','+exitIn.y)
+         && enemies.every(e=>reach.has(e.x+','+e.y));
+    if(ok){
+      G.grid=grid; G.entrance=ent; G.exit=ext; G.chest={x:chest.x,y:chest.y,opened:false};
+      G.enemies=enemies; G.px=spawn.x; G.py=spawn.y; G.face = ent.y===0?'down':ent.y===ROWS-1?'up':ent.x===0?'right':'left';
+      G.possessed=null; G.possess=0; G.targeting=false;
+    }
+  }
+}
+function bfsReach(grid, start, passDoors){
+  const seen = new Set([start.x+','+start.y]), q=[start];
+  while(q.length){
+    const c = q.shift();
+    for(const d of Object.values(DIRS)){
+      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
+      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||seen.has(k)) continue;
+      if(grid[ny][nx]===1 && !passDoors.has(k)) continue;
+      seen.add(k); q.push({x:nx,y:ny});
+    }
+  }
+  return seen;
+}
+function bfsStep(from, to, blocked){
+  // one step from -> to over floor tiles, avoiding blocked keys; returns {x,y} or null.
+  // the target tile itself is always enterable (it may be listed in `blocked`).
+  if(from.x===to.x&&from.y===to.y) return null;
+  const prev = new Map([[from.x+','+from.y, null]]), q=[from];
+  while(q.length){
+    const c = q.shift();
+    if(c.x===to.x&&c.y===to.y){
+      let node=c, p=prev.get(node.x+','+node.y);
+      while(p && !(p.x===from.x&&p.y===from.y)){ node=p; p=prev.get(node.x+','+node.y); }
+      return node;
+    }
+    for(const d of Object.values(DIRS)){
+      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
+      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||prev.has(k)) continue;
+      if(G.grid[ny][nx]===1) continue;
+      if(blocked.has(k) && !(nx===to.x&&ny===to.y)) continue;
+      prev.set(k,{x:c.x,y:c.y}); q.push({x:nx,y:ny});
+    }
+  }
+  return null;
+}
+
+// ---------- derived stats ----------
+const wornCount = ()=> SLOTS.filter(s=>G.armor[s]).length;
+const fullSet = name => SLOTS.every(s=>G.armor[s]===name);
+const piecesOf = name => SLOTS.filter(s=>G.armor[s]===name).length;
+const regenRate = ()=> 2 * (1 + piecesOf('runic')/4);
+const strengthMul = ()=> (1 + piecesOf('glad')/4) * (G.power>0?3:1);
+function recomputeMaxHp(){
+  const nm = Math.round(10*Math.pow(1.2, wornCount()));
+  if(nm>G.maxhp) G.hp += nm-G.maxhp;
+  G.maxhp = nm; G.hp = Math.min(G.hp, G.maxhp);
+}
+
+// ---------- helpers ----------
+const enemyAt = (x,y)=> G.enemies.find(e=>e.x===x&&e.y===y);
+const isDoor = (x,y)=> (G.entrance.x===x&&G.entrance.y===y)||(G.exit.x===x&&G.exit.y===y);
+function tileBlockedForPlayer(x,y){
+  if(x<0||y<0||x>=COLS||y>=ROWS) return true;
+  if(G.grid[y][x]===1) return true;
+  if(G.chest && !G.chest.opened && G.chest.x===x&&G.chest.y===y) return true;
+  return false;
+}
+function enemyBlocked(x,y,self){
+  const blocked = new Set();
+  for(const e of G.enemies) if(e!==self) blocked.add(e.x+','+e.y);
+  blocked.add(G.px+','+G.py);
+  if(G.clone) blocked.add(G.clone.x+','+G.clone.y);
+  blocked.add(G.entrance.x+','+G.entrance.y); blocked.add(G.exit.x+','+G.exit.y);
+  if(G.chest && !G.chest.opened) blocked.add(G.chest.x+','+G.chest.y);
+  return blocked;
+}
+
+// ---------- turn engine ----------
+function consumeAction(){
+  G.pace += 1;
+  const need = 1 + piecesOf('elven')/4;
+  if(G.pace >= need - 1e-9){ G.pace -= need; enemyPhase(); }
+  updateHUD(); draw();
+}
+function enemyPhase(){
+  if(G.over) return;
+  G.time++;
+  // mana regen + power timer tick once per moment
+  G.mana = clamp(G.mana + regenRate(), 0, G.maxmana);
+  if(G.power>0) G.power--;
+  for(const e of [...G.enemies]){
+    if(e.poisoned && G.enemies.includes(e)){
+      e.hp -= 1;
+      if(e.hp<=0){ hurtEnemy(e, 0); setLog('Poison finishes the '+e.skin+'.'); }
+    }
+  }
+  if(G.over){ updateHUD(); draw(); return; }
+  if(G.poisoned){
+    G.hp -= 1; sfx.hurt();
+    if(G.hp<=0){ updateHUD(); draw(); return die(); }
+    setLog('Poison burns you. -1 HP. Cast HEAL to cleanse it.');
+  }
+  for(const e of [...G.enemies]){
+    if(G.over) break;
+    if(G.possessed===e) continue;
+    if(e.skin==='giant' && G.time%2===1) continue; // giants move once per 2 seconds
+    if(e.boss==='doupling'){ e.dupT = (e.dupT||0)+1; if(e.dupT>=3){ e.dupT = 0; spawnDuplicate(e); } }
+    const acts = (e.skin==='snakeling'||e.boss==='knight')?3:1;
+    for(let k=0;k<acts;k++){
+      if(!G.enemies.includes(e) || G.over) break;
+      if(enemyAct(e)) break;
+    }
+  }
+  if(G.clone && !G.over){
+    const c = G.clone;
+    const adj = G.enemies.find(e=>manh(e,c)===1);
+    if(adj){ sfx.hit(); hurtEnemy(adj, strengthMul()); if(G.enemies.includes(adj)) setLog('Your duplicate hits the '+adj.skin+'!'); }
+    else {
+      let best=null, bd=1e9;
+      for(const e of G.enemies){ const d=manh(e,c); if(d<bd){ bd=d; best=e; } }
+      if(best){ const blocked = enemyBlocked(0,0,c); blocked.delete(best.x+','+best.y); const step = bfsStep(c, best, blocked); if(step){ c.x=step.x; c.y=step.y; } }
+    }
+  }
+  updateHUD(); draw();
+}
+function enemyAct(e){
+  const possessedTarget = G.possessed && G.enemies.includes(G.possessed) ? G.possessed : null;
+  let target = possessedTarget || { x:G.px, y:G.py };
+  let targetIsClone = false;
+  if(!possessedTarget && G.clone){
+    const seesPlayer = !(G.invis>0) || e.boss==='demon';
+    if(!seesPlayer || manh(e,G.clone) < manh(e,target)){ target = G.clone; targetIsClone = true; }
+  }
+  const unseen = !possessedTarget && !targetIsClone && G.invis>0 && e.boss!=='demon';
+  const lowHp = e.hp <= (e.skin==='snakeling'? 0.5 : 1.5);
+  if(lowHp && !e.boss){
+    // self-preserve: step away from the threat, then heal
+    const blocked = enemyBlocked(0,0,e);
+    let best=null, bestD = manh(e,target);
+    for(const d of Object.values(DIRS)){
+      const nx=e.x+d.x, ny=e.y+d.y;
+      if(G.grid[ny] && G.grid[ny][nx]===0 && !blocked.has(nx+','+ny)){
+        const dd = manh({x:nx,y:ny}, target);
+        if(dd>bestD){ bestD=dd; best={x:nx,y:ny}; }
+      }
+    }
+    if(best){ e.x=best.x; e.y=best.y; }
+    e.hp = Math.min(e.maxhp, e.hp + 0.5);
+    return true;
+  }
+  if(unseen){
+    // can't see the player: hold position, occasional shuffle
+    if(Math.random()<0.25){
+      const blocked = enemyBlocked(0,0,e);
+      const opts = Object.values(DIRS).map(d=>({x:e.x+d.x,y:e.y+d.y}))
+        .filter(p=>G.grid[p.y]&&G.grid[p.y][p.x]===0&&!blocked.has(p.x+','+p.y));
+      if(opts.length){ const s=opts[rand(0,opts.length-1)]; e.x=s.x; e.y=s.y; }
+    }
+    return false;
+  }
+  if(e.boss==='demon'){
+    e.acts = (e.acts||0)+1;
+    if(e.acts % 3 === 0){
+      const opts = [];
+      for(let y=1;y<ROWS-1;y++) for(let x=1;x<COLS-1;x++){
+        const dd = manh({x,y},{x:G.px,y:G.py});
+        if(dd>=2 && dd<=3 && G.grid[y][x]===0 && !enemyAt(x,y) && !(G.clone && G.clone.x===x && G.clone.y===y)
+           && !(G.chest && !G.chest.opened && G.chest.x===x && G.chest.y===y) && !isDoor(x,y)) opts.push({x,y});
+      }
+      if(opts.length){ const t = opts[rand(0,opts.length-1)]; e.x=t.x; e.y=t.y; setLog('The Demon vanishes - and reappears close by!'); return true; }
+    }
+  }
+  if(e.boss==='archer'){
+    const dist = bfsDist(e, target);
+    if(dist<=4){
+      if(possessedTarget){ hurtEnemy(possessedTarget, 1, true); }
+      else if(targetIsClone){ G.clone.hp -= 1; sfx.hurt(); if(G.clone.hp<=0){ G.clone=null; setLog('The Master Archer shoots down your duplicate!'); } else setLog('The Master Archer shoots your duplicate! -1 HP'); }
+      else { G.hp -= 1; sfx.hurt(); setLog('The Master Archer shoots you from range! -1 HP'); if(G.hp<=0) die(); }
+      return true;
+    }
+  }
+  if(manh(e,target)===1){
+    // attack
+    if(possessedTarget){
+      hurtEnemy(possessedTarget, 1, true);
+    } else if(targetIsClone){
+      const dmg = (e.skin==='giant'||e.boss==='knight')?2:1;
+      G.clone.hp -= dmg; sfx.hurt(); setLog('The '+e.skin+' hits your duplicate! -'+dmg+' HP');
+      if(G.clone.hp<=0){ G.clone=null; setLog('Your duplicate is destroyed!'); }
+    } else if(e.skin==='giant' || e.boss==='knight'){
+      G.hp -= 2; sfx.hurt();
+      if(e.boss==='knight'){
+        if(!G.poisoned){ G.poisoned = true; setLog('The Black Knight slams you! -2 HP and POISONED!'); }
+        else setLog('The Black Knight slams you! -2 HP');
+      } else setLog('The giant slams you! -2 HP');
+      if(G.hp<=0) die();
+    } else if(e.skin==='snakeling'){
+      G.hp -= 1; sfx.hurt();
+      if(!G.poisoned){ G.poisoned = true; setLog('The snakeling bites you - POISONED! -1 HP each second until you cast HEAL.'); }
+      else setLog('The snakeling bites you! -1 HP');
+      if(G.hp<=0) die();
+    } else {
+      G.hp -= 1; sfx.hurt(); setLog('The '+e.skin+' hits you! -1 HP');
+      if(G.hp<=0) die();
+    }
+    return true;
+  }
+  const step = bfsStep(e, target, enemyBlocked(0,0,e));
+  if(step){ e.x=step.x; e.y=step.y; }
+  return false;
+}
+function bfsDist(a, b){
+  if(a.x===b.x && a.y===b.y) return 0;
+  const seen = new Set([a.x+','+a.y]), q = [{x:a.x,y:a.y,d:0}];
+  while(q.length){
+    const c = q.shift();
+    for(const d of Object.values(DIRS)){
+      const nx=c.x+d.x, ny=c.y+d.y, k=nx+','+ny;
+      if(nx<0||ny<0||nx>=COLS||ny>=ROWS||seen.has(k)) continue;
+      if(nx===b.x && ny===b.y) return c.d+1;
+      if(G.grid[ny][nx]===1) continue;
+      seen.add(k); q.push({x:nx,y:ny,d:c.d+1});
+    }
+  }
+  return 999;
+}
+function spawnDuplicate(prime){
+  if(G.enemies.filter(x=>x.dup).length >= 4) return;
+  for(const d of Object.values(DIRS)){
+    const x = prime.x+d.x, y = prime.y+d.y;
+    if(x<1||y<1||x>=COLS-1||y>=ROWS-1) continue;
+    if(G.grid[y][x]===0 && !enemyAt(x,y) && !(x===G.px&&y===G.py) && !(G.clone&&G.clone.x===x&&G.clone.y===y) && !isDoor(x,y) && !(G.chest&&!G.chest.opened&&G.chest.x===x&&G.chest.y===y)){
+      G.enemies.push({ x, y, hp:2, maxhp:2, skin:'doupling', dup:true, id:1000+G.enemies.length });
+      setLog('The Doupling splits! A duplicate appears (2 HP).');
+      return;
+    }
+  }
+}
+function grantBossReward(kind){
+  const key = WEAPON_FOR[kind];
+  if(G.weapons[key]){ G.mana = G.maxmana; setLog('The boss falls again - its weapon is already yours. Mana refilled!'); return; }
+  G.weapons[key] = true;
+  let extra = '';
+  if(key==='bow') extra = ' ATTACK now shoots the nearest enemy within 4 squares.';
+  if(key==='blacksword') extra = ' Your strikes now poison enemies.';
+  if(key==='crown') extra = ' DUPLICATE joins your spells (50 mana) - a copy of you that fights beside you.';
+  if(key==='gauntlets') extra = ' Every kill now restores 20 HP.';
+  setLog('BOSS SLAIN! You claim the '+WEAPONNAME[key]+'!'+extra);
+}
+function hurtEnemy(e, dmg, silent){
+  e.hp -= dmg;
+  if(e.hp<=0){
+    G.enemies = G.enemies.filter(x=>x!==e);
+    G.kills++; sfx.kill();
+    if(G.possessed===e){ G.possessed=null; G.possess=0; setLog('Your possessed '+e.skin+' was destroyed! Control returns.'); }
+    else if(!silent) setLog('Killed the '+e.skin+'!');
+    if(e.boss) grantBossReward(e.boss);
+    if(G.weapons.gauntlets && G.hp>0){ const h = Math.min(20, G.maxhp-G.hp); if(h>0){ G.hp += h; setLog('Blood gauntlets drink deep: +'+h+' HP.'); } }
+  }
+}
+function die(){
+  G.over = true;
+  document.getElementById('overstats').innerHTML =
+    'Rooms cleared: <b>'+(G.room-1)+'</b><br>Enemies slain: <b>'+G.kills+'</b><br>Chests opened: <b>'+G.chests+'</b>';
+  document.getElementById('overoverlay').classList.add('show');
+  sfx.hurt();
+}
+
+// ---------- player actions ----------
+function tryMove(dirName){
+  if(G.over) return;
+  const d = DIRS[dirName];
+  if(G.targeting){ moveCursor(d); return; }
+  if(G.possessed && G.enemies.includes(G.possessed)){
+    possessedMove(d); return;
+  }
+  G.face = dirName;
+  const nx = G.px+d.x, ny = G.py+d.y;
+  const foe = enemyAt(nx,ny);
+  if(foe){ strike(foe); consumeAction(); return; }
+  if(G.clone && nx===G.clone.x && ny===G.clone.y){ draw(); return; }
+  if(tileBlockedForPlayer(nx,ny)){ draw(); return; }
+  G.px=nx; G.py=ny; sfx.step();
+  if(G.invis>0) G.invis--;
+  if(nx===G.exit.x&&ny===G.exit.y) return nextRoom();
+  consumeAction();
+}
+function strike(foe){
+  const dmg = strengthMul();
+  if(G.invis>0){ G.invis=0; setLog('You strike from the shadows!'); }
+  sfx.hit(); hurtEnemy(foe, dmg);
+  if(G.enemies.includes(foe)) setLog('Hit the '+foe.skin+' for '+dmg+'. ('+Math.max(0,foe.hp)+' HP left)');
+  if(G.enemies.includes(foe) && G.weapons.blacksword && !foe.poisoned){ foe.poisoned = true; setLog('Black sword poison seeps into the '+foe.skin+'.'); }
+}
+function attackBtn(){
+  if(G.over||G.targeting) return;
+  if(G.possessed && G.enemies.includes(G.possessed)){
+    const p = G.possessed;
+    const adj = G.enemies.find(e=>e!==p && manh(e,p)===1);
+    if(adj){ sfx.hit(); hurtEnemy(adj,1); setLog('Your '+p.skin+' attacks the '+adj.skin+'!'); consumeAction(); }
+    return;
+  }
+  const d = DIRS[G.face], foe = enemyAt(G.px+d.x, G.py+d.y);
+  if(foe){ strike(foe); consumeAction(); return; }
+  if(G.weapons.bow){
+    let best=null, bd=1e9;
+    for(const e of G.enemies){ const dd = bfsDist({x:G.px,y:G.py}, e); if(dd<bd){ bd=dd; best=e; } }
+    if(best && bd<=4){ sfx.hit(); hurtEnemy(best, strengthMul()); setLog('Your arrow finds the '+best.skin+'!'); consumeAction(); return; }
+  }
+  setLog('You swing at the air.');
+  consumeAction();
+}
+function possessedMove(d){
+  const p = G.possessed;
+  const nx=p.x+d.x, ny=p.y+d.y;
+  const foe = enemyAt(nx,ny);
+  if(foe && foe!==p){ sfx.hit(); hurtEnemy(foe,1); afterPossessStep(); consumeAction(); return; }
+  const blocked = enemyBlocked(0,0,p);
+  if(G.grid[ny]&&G.grid[ny][nx]===0&&!blocked.has(nx+','+ny)&&!isDoor(nx,ny)){ p.x=nx; p.y=ny; sfx.step(); }
+  afterPossessStep(); consumeAction();
+}
+function afterPossessStep(){
+  if(G.possess>0) G.possess--;
+  if(G.possess<=0 && G.possessed){ G.possessed=null; setLog('Possession fades. You are back in your body.'); }
+}
+function actionBtn(){
+  if(G.over||G.targeting) return;
+  if(G.chest && !G.chest.opened && manh(G.chest,{x:G.px,y:G.py})<=1){
+    G.chest.opened = true; G.chests++; sfx.chest();
+    if(Math.random()<0.4){
+      G.mana = G.maxmana; setLog('Mana vial! Your mana is fully restored.');
+    } else {
+      const slot = SLOTS[rand(0,3)], set = SETS[rand(0,2)];
+      if(G.inv[slot].includes(set)){
+        G.mana = G.maxmana;
+        setLog('A duplicate '+SETNAME[set]+' '+slot+' piece - the chest holds a mana vial instead. Mana refilled!');
+      } else {
+        G.inv[slot].push(set);
+        if(!G.armor[slot]) G.armor[slot] = set;
+        recomputeMaxHp();
+        let msg = 'Found '+SETNAME[set]+' armor ('+slot+')! Max HP is now '+G.maxhp+'.';
+        if(piecesOf(set)===4) msg += ' FULL '+SETNAME[set].toUpperCase()+' SET!';
+        msg += ' Tap an armor slot to choose which piece is active.';
+        setLog(msg);
+      }
+    }
+    consumeAction(); return;
+  }
+  setLog('Nothing to use here. Chests open with ACTION when you stand next to one.');
+  consumeAction();
+}
+function cycleArmor(slot){
+  if(!G || G.over) return;
+  const order = [null, ...G.inv[slot]];
+  const nxt = order[(order.indexOf(G.armor[slot])+1) % order.length];
+  G.armor[slot] = nxt; recomputeMaxHp();
+  setLog(nxt? ('Wearing '+SETNAME[nxt]+' '+slot+' now - '+piecesOf(nxt)+' '+SETNAME[nxt]+' pieces active.') : ('Took off your '+slot+' piece.'));
+  updateHUD(); draw();
+}
+function waitBtn(){ if(G.over||G.targeting) return; setLog('You wait a moment.'); consumeAction(); }
+function nextRoom(){
+  sfx.door(); G.room++;
+  G.clone = null;
+  genRoom();
+  if(G.room % 5 === 0 && G.enemies.length && G.enemies[0].boss)
+    setLog('Room '+G.room+'. A BOSS blocks the way: '+BOSSNAME[G.enemies[0].boss]+'! 15 HP - and it will not heal.');
+  else setLog('Room '+G.room+'. The door seals behind you.');
+  updateHUD(); draw();
+}
+
+// ---------- abilities ----------
+function deny(msg){ sfx.deny(); setLog(msg||'Not enough mana!'); updateHUD(); draw(); }
+function cast(i){
+  if(G.over) return;
+  const ab = ABILITIES[i];
+  if(i===2){ // teleport: toggle targeting mode
+    if(G.targeting){ G.targeting=false; updateHUD(); draw(); return; }
+    if(G.mana<ab.cost) return deny();
+    G.targeting = true; G.tc = { x:G.px, y:G.py };
+    setLog('Teleport: pick a tile within 5 squares. ENTER/tap to jump, ESC to cancel.');
+    sfx.cast(); updateHUD(); draw(); return;
+  }
+  if(i===4 && G.possessed){ // release possession early
+    G.possessed=null; G.possess=0; setLog('Possession released.'); updateHUD(); draw(); return;
+  }
+  if(G.mana<ab.cost) return deny();
+  if(i===0){
+    if(G.power>0) return deny('Power is already active.');
+    G.mana-=ab.cost; G.power=5; setLog('POWER! 3x sword damage for 5 moments.');
+  }
+  if(i===1){
+    if(G.invis>0) return deny('You are already invisible.');
+    G.mana-=ab.cost; G.invis=5; setLog('You fade from sight for 5 moves. Attacking will reveal you.');
+  }
+  if(i===3){
+    if(G.hp>=G.maxhp && !G.poisoned) return deny('Health is already full.');
+    G.mana-=ab.cost; const h=Math.floor(G.maxhp*0.5);
+    G.hp=Math.min(G.maxhp, G.hp+h);
+    if(G.poisoned){ G.poisoned=false; setLog('Healed +'+h+' HP. Poison cleansed.'); }
+    else setLog('Healed +'+h+' HP.');
+  }
+  if(i===4){
+    if(!G.enemies.length) return deny('No enemies in this room to possess.');
+    G.mana-=ab.cost;
+    let best=null, bd=1e9;
+    for(const e of G.enemies){ const d=manh(e,{x:G.px,y:G.py}); if(d<bd){ bd=d; best=e; } }
+    G.possessed=best; G.possess=5;
+    setLog('You possess the '+best.skin+'! Move it with your controls. ATTACK makes it fight its own kind.');
+  }
+  if(i===5){
+    if(!G.weapons.crown) return deny('You need the Duplication Crown - slay the Doupling.');
+    if(G.clone) return deny('Your duplicate is already fighting.');
+    const spot = Object.values(DIRS).map(d=>({x:G.px+d.x, y:G.py+d.y}))
+      .find(t=> t.x>=0 && t.y>=0 && t.x<COLS && t.y<ROWS && G.grid[t.y][t.x]===0 && !enemyAt(t.x,t.y) && !isDoor(t.x,t.y) && !(G.chest && !G.chest.opened && G.chest.x===t.x && G.chest.y===t.y));
+    if(!spot) return deny('No room for a duplicate here.');
+    G.mana-=ab.cost; G.clone = { x:spot.x, y:spot.y, hp:10 };
+    setLog('Your crown flares - a duplicate of you steps out, ready to fight!');
+  }
+  sfx.cast(); updateHUD(); draw();
+}
+function teleportValid(x,y){
+  if(x<0||y<0||x>=COLS||y>=ROWS) return false;
+  return G.grid[y][x]===0 && manh({x,y},{x:G.px,y:G.py})<=5 && !enemyAt(x,y) && !isDoor(x,y)
+    && !(G.chest&&!G.chest.opened&&G.chest.x===x&&G.chest.y===y) && !(x===G.px&&y===G.py);
+}
+function moveCursor(d){ G.tc = { x:clamp(G.tc.x+d.x,0,COLS-1), y:clamp(G.tc.y+d.y,0,ROWS-1) }; draw(); }
+function confirmTeleport(x,y){
+  if(!teleportValid(x,y)){ sfx.deny(); setLog('Can\'t teleport there.'); draw(); return; }
+  G.mana -= ABILITIES[2].cost; G.px=x; G.py=y; G.targeting=false;
+  sfx.cast(); setLog('You blink across the room.');
+  if(G.invis>0) G.invis--;
+  consumeAction();
+}
+
+// ---------- rendering ----------
+function draw(){
+  if(!G) return;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+    const px=x*TILE, py=y*TILE;
+    if(G.grid[y][x]===1){
+      ctx.fillStyle='#3b3b5c'; ctx.fillRect(px,py,TILE,TILE);
+      ctx.fillStyle='#2c2c46'; ctx.fillRect(px,py+TILE-8,TILE,8);
+      ctx.fillStyle='#4a4a6e'; ctx.fillRect(px,py,TILE,4);
+    } else {
+      ctx.fillStyle = (x+y)%2? '#262640':'#222238'; ctx.fillRect(px,py,TILE,TILE);
+    }
+  }
+  // visible grid lines
+  ctx.strokeStyle='rgba(150,150,205,0.22)'; ctx.lineWidth=1; ctx.beginPath();
+  for(let x=0;x<=COLS;x++){ ctx.moveTo(x*TILE+0.5,0); ctx.lineTo(x*TILE+0.5,ROWS*TILE); }
+  for(let y=0;y<=ROWS;y++){ ctx.moveTo(0,y*TILE+0.5); ctx.lineTo(COLS*TILE,y*TILE+0.5); }
+  ctx.stroke();
+  // doors
+  drawSprite('doorIn', G.entrance.x*TILE, G.entrance.y*TILE);
+  drawSprite('doorOut', G.exit.x*TILE, G.exit.y*TILE);
+  if(blink){ ctx.fillStyle='rgba(255,210,62,0.18)'; ctx.fillRect(G.exit.x*TILE,G.exit.y*TILE,TILE,TILE); }
+  // chest
+  if(G.chest){
+    drawSprite('chest', G.chest.x*TILE, G.chest.y*TILE);
+    if(G.chest.opened){ ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(G.chest.x*TILE,G.chest.y*TILE,TILE,TILE); }
+  }
+  // teleport targeting
+  if(G.targeting){
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++)
+      if(teleportValid(x,y)){ ctx.fillStyle='rgba(255,125,217,0.20)'; ctx.fillRect(x*TILE,y*TILE,TILE,TILE); }
+    ctx.strokeStyle='#ff7dd9'; ctx.lineWidth=3;
+    ctx.strokeRect(G.tc.x*TILE+1.5, G.tc.y*TILE+1.5, TILE-3, TILE-3);
+  }
+  // enemies
+  for(const e of G.enemies){
+    drawSprite(e.skin, e.x*TILE, e.y*TILE, e.poisoned? '#57cc4e' : null, (e.skin==='giant'||e.boss)?1.5:1);
+    if(G.possessed===e){
+      ctx.fillStyle='rgba(176,110,232,0.35)'; ctx.fillRect(e.x*TILE,e.y*TILE,TILE,TILE);
+      ctx.strokeStyle='#b06ee8'; ctx.lineWidth=2; ctx.strokeRect(e.x*TILE+1,e.y*TILE+1,TILE-2,TILE-2);
+    }
+    // hp bar
+    ctx.fillStyle='#3d0a10'; ctx.fillRect(e.x*TILE+4, e.y*TILE-7, TILE-8, 4);
+    ctx.fillStyle='#57cc4e'; ctx.fillRect(e.x*TILE+4, e.y*TILE-7, (TILE-8)*clamp(e.hp/e.maxhp,0,1), 4);
+    if(e.hp<=1.5 && e.hp<e.maxhp){ ctx.fillStyle='#7dff8a'; ctx.font='bold 11px monospace'; ctx.fillText('+', e.x*TILE+TILE-10, e.y*TILE+10); }
+  }
+  // player
+  const possessing = G.possessed && G.enemies.includes(G.possessed);
+  ctx.save();
+  if(G.invis>0 && !possessing) ctx.globalAlpha=0.35;
+  if(possessing) ctx.globalAlpha=0.55;
+  if(G.face==='left'){ ctx.translate((G.px+1)*TILE, G.py*TILE); ctx.scale(-1,1); ctx.translate(-G.px*TILE, -G.py*TILE); }
+  drawSprite(G.power>0?'playerPower':'player', G.px*TILE, G.py*TILE);
+  ctx.restore();
+  if(possessing){ ctx.fillStyle='#b06ee8'; ctx.font='bold 13px monospace'; ctx.fillText('z', G.px*TILE+TILE-9, G.py*TILE+9); }
+  if(G.poisoned){ ctx.fillStyle='rgba(87,204,78,0.30)'; ctx.fillRect(G.px*TILE, G.py*TILE, TILE, TILE); }
+  if(G.clone){ drawSprite('player', G.clone.x*TILE, G.clone.y*TILE, '#b06ee8'); ctx.fillStyle='#b06ee8'; ctx.font='bold 11px monospace'; ctx.fillText('HP '+G.clone.hp, G.clone.x*TILE+2, G.clone.y*TILE-4); }
+}
+
+// ---------- HUD ----------
+let selUp=null, selDown=null, selLabel=null;
+function buildSelector(){
+  const wrap = document.getElementById('selector');
+  selUp = document.createElement('button'); selUp.className='selbtn'; selUp.type='button'; selUp.textContent='\u25B2';
+  selLabel = document.createElement('button'); selLabel.className='ab'; selLabel.type='button'; selLabel.style.flex='1';
+  selDown = document.createElement('button'); selDown.className='selbtn'; selDown.type='button'; selDown.textContent='\u25BC';
+  selUp.addEventListener('pointerdown', e=>{ e.preventDefault(); cycleSel(-1); });
+  selDown.addEventListener('pointerdown', e=>{ e.preventDefault(); cycleSel(1); });
+  selLabel.addEventListener('pointerdown', e=>{ e.preventDefault(); if(G) cast(G.sel); });
+  wrap.appendChild(selUp); wrap.appendChild(selLabel); wrap.appendChild(selDown);
+}
+function cycleSel(d){ if(!G||G.over) return; let n = G.sel; do { n = (n + d + ABILITIES.length) % ABILITIES.length; } while(n===5 && !G.weapons.crown); G.sel = n; sfx.step(); updateHUD(); draw(); }
+function updateSelector(){
+  if(!selLabel||!G) return;
+  const i = G.sel, ab = ABILITIES[i];
+  let label = ab.name, extra = ab.cost+' mana \u00B7 '+ab.desc, active = false;
+  if(i===0&&G.power>0){ label='POWER ('+G.power+')'; active=true; }
+  if(i===1&&G.invis>0){ label='INVIS ('+G.invis+')'; active=true; }
+  if(i===4&&G.possessed){ label='POSSESS ('+G.possess+')'; extra='tap to release'; active=true; }
+  if(i===2&&G.targeting){ label='TELEPORTING\u2026'; extra='pick a tile'; }
+  selLabel.innerHTML = '<b>'+(i+1)+' '+label+'</b>'+extra;
+  selLabel.classList.toggle('active', active);
+  selLabel.classList.toggle('targeting', i===2&&G.targeting);
+  const canAfford = G.mana>=ab.cost || (i===2&&G.targeting) || (i===4&&!!G.possessed);
+  selLabel.disabled = !canAfford;
+}
+function updateHUD(){
+  if(!G) return;
+  document.getElementById('hpnum').textContent = G.hp+'/'+G.maxhp+(G.poisoned?' POISONED':'');
+  document.getElementById('hpfill').style.width = clamp(G.hp/G.maxhp*100,0,100)+'%';
+  document.getElementById('mpnum').textContent = Math.floor(G.mana)+'/'+G.maxmana;
+  document.getElementById('mpfill').style.width = clamp(G.mana/G.maxmana*100,0,100)+'%';
+  document.getElementById('roomnum').textContent = G.room;
+  document.getElementById('stattime').textContent = G.time;
+  document.getElementById('statkills').textContent = G.kills;
+  const wlist = [G.weapons.bow?'Bow':null, G.weapons.blacksword?'Black Sword':null, G.weapons.crown?'Duplication Crown':null, G.weapons.gauntlets?'Blood Gauntlets':null].filter(Boolean);
+  document.getElementById('statweapons').textContent = wlist.length? ' \u00B7 WEAPONS: '+wlist.join(', ') : '';
+  const icons = { helmet:'\uD83E\uDE96', chest:'\uD83E\uDD7A', legs:'\uD83D\uDC56', arms:'\uD83E\uDDE4' };
+  for(const s of SLOTS){
+    const el = document.getElementById('slot-'+s), set = G.armor[s];
+    el.className = 'slot'+(set?' '+set:'');
+    el.style.opacity = set? '1':'0.35';
+    el.title = s+(set? ' \u2014 '+SETNAME[set]+' active':' \u2014 none active')+' \u00B7 tap to change';
+    el.textContent = icons[s];
+  }
+  updateSelector();
+}
+
+// ---------- input ----------
+const KEYDIRS = { ArrowUp:'up', KeyW:'up', ArrowDown:'down', KeyS:'down', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right' };
+document.addEventListener('keydown', e=>{
+  if(document.querySelector('.overlay.show')){
+    if(e.code==='Escape'){ document.getElementById('helpoverlay').classList.remove('show'); }
+    return;
+  }
+  if(!G) return;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if(G.targeting){
+    if(e.code==='Escape'){ G.targeting=false; updateHUD(); draw(); return; }
+    if(e.code==='Enter'||e.code==='Space'){ confirmTeleport(G.tc.x, G.tc.y); return; }
+    if(KEYDIRS[e.code]){ moveCursor(DIRS[KEYDIRS[e.code]]); return; }
+    return;
+  }
+  if(KEYDIRS[e.code]) tryMove(KEYDIRS[e.code]);
+  else if(e.code==='Space') attackBtn();
+  else if(e.code==='KeyE') actionBtn();
+  else if(e.code==='Period'||e.code==='KeyZ') waitBtn();
+  else if(e.code.startsWith('Digit')){ const n=+e.code.slice(5); if(n>=1&&n<=6) cast(n-1); }
+});
+document.querySelectorAll('.dbtn').forEach(b=>{
+  b.addEventListener('pointerdown', e=>{ e.preventDefault(); if(G) tryMove(b.dataset.dir); });
+});
+document.getElementById('atkbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); attackBtn(); });
+document.getElementById('actbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); actionBtn(); });
+document.getElementById('waitbtn').addEventListener('pointerdown', e=>{ e.preventDefault(); waitBtn(); });
+cv.addEventListener('pointerdown', e=>{
+  if(!G||G.over) return;
+  const r = cv.getBoundingClientRect();
+  const tx = Math.floor((e.clientX-r.left)*COLS/r.width), ty = Math.floor((e.clientY-r.top)*ROWS/r.height);
+  if(G.targeting){ confirmTeleport(tx,ty); return; }
+  if(G.chest && !G.chest.opened && tx===G.chest.x&&ty===G.chest.y && manh(G.chest,{x:G.px,y:G.py})<=1){ actionBtn(); return; }
+  const dx = tx-G.px, dy = ty-G.py;
+  if(Math.abs(dx)+Math.abs(dy)===1) tryMove(dx===1?'right':dx===-1?'left':dy===1?'down':'up');
+});
+document.getElementById('helpbtn').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.add('show'));
+document.getElementById('helpclose').addEventListener('click', ()=>document.getElementById('helpoverlay').classList.remove('show'));
+document.getElementById('restartbtn').addEventListener('click', ()=>{
+  document.getElementById('overoverlay').classList.remove('show'); newGame();
+});
+setInterval(()=>{ blink=!blink; if(G&&!G.over) draw(); }, 450);
+document.getElementById('soundbtn').addEventListener('click', function(){ SOUND_ON=!SOUND_ON; this.textContent = SOUND_ON?'SOUND ON':'SOUND OFF'; if(SOUND_ON) sfx.cast(); });
+for(const s of SLOTS) document.getElementById('slot-'+s).addEventListener('pointerdown', e=>{ e.preventDefault(); cycleArmor(s); });
+buildSelector();
+newGame();
+</script>
+</body>
+</html>

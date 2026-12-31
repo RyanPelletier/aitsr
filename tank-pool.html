@@ -413,7 +413,7 @@ var Peers = {
 // ---------- table ----------
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const TX = 70, TY = 70, TW = 860, TH = 420;
-const POCKET_R = 24, BALL_R = 11, TANK_R = 17;
+const POCKET_R = 30, BALL_R = 11, TANK_R = 17;
 const POCKETS = [
   {x:TX-6,y:TY-6},{x:TX+TW/2,y:TY-10},{x:TX+TW+6,y:TY-6},
   {x:TX-6,y:TY+TH+6},{x:TX+TW/2,y:TY+TH+10},{x:TX+TW+6,y:TY+TH+6}
@@ -574,7 +574,7 @@ function step(dt){
     if(Math.hypot(b.vx,b.vy) < 4){ b.vx = 0; b.vy = 0; }
     b.x += b.vx*dt; b.y += b.vy*dt;
     for(const p of POCKETS){
-      if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R*0.92){ pocketBall(b); break; }
+      if(Math.hypot(b.x-p.x, b.y-p.y) < POCKET_R*1.05){ pocketBall(b); break; }
     }
     if(b.gone) continue;
     if(b.x < TX+b.r){ b.x = TX+b.r; b.vx = Math.abs(b.vx)*0.92; sfx.rail(); }

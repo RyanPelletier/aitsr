@@ -3,7 +3,6 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<style>html,body{touch-action:manipulation}button{touch-action:manipulation}</style>
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Brains Over Braun</title>
@@ -82,23 +81,7 @@
       .log .now { font-size: 15.5px; line-height: 1.35; }
       .log .prev { font-size: 13.5px; color: var(--dim); line-height: 1.3; margin-top: 2px; }
 
-      /* ---------- Spells ---------- */
       .sec-title { font-size: 9px; color: var(--dim); margin: 14px 2px 7px; letter-spacing: .5px; }
-      .spells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-      .spell {
-        min-height: 58px; padding: 7px 3px 6px; border-radius: 8px; cursor: pointer;
-        background: var(--panel2); border: 2px solid var(--line); color: var(--ink);
-        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-        font-family: inherit;
-      }
-      .spell:active { transform: translateY(1px); }
-      .spell .nm { font-family: "Press Start 2P", monospace; font-size: 8px; line-height: 1.5; text-align: center; }
-      .spell .cost { font-size: 11.5px; color: var(--mana2); }
-      .spell.cant .cost { color: var(--bad); }
-      .spell.cant .nm { color: var(--dim); }
-      .spell.active { border-color: var(--gold); background: #2c2410; }
-      .spell.targeting { border-color: var(--purple); background: #241a3f; }
-      .spell .dur { font-size: 11px; color: var(--gold); min-height: 13px; }
 
       /* ---------- Controls ---------- */
       .controls { display: flex; gap: 14px; margin-top: 6px; align-items: stretch; justify-content: space-between; }
@@ -183,6 +166,15 @@
       .set-summary { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
       .set-summary + .set-summary { border-top: 1px dashed var(--line); }
 
+      .reset-choices { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+      .reset-choices .opt { min-height: 44px; font-size: 9px; padding: 8px 12px; }
+      .reset-choices .opt.selected.runic { background: #173a55; border-color: var(--mana); color: #cdeeff; }
+      .reset-choices .opt.selected.elven { background: #0f3d31; border-color: var(--teal); color: #c9f5e9; }
+      .reset-choices .opt.selected.gladiator { background: #4a2a12; border-color: #e07f2e; color: #ffe3c2; }
+      .reset-choices .opt.selected.weapon { background: #3a2c10; border-color: var(--gold); color: #ffe9b0; }
+      .reset-note { font-size: 14px; color: var(--dim); line-height: 1.45; }
+      .opal-line { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 2px; align-items: center; }
+      .opal-dot { width: 16px; height: 16px; display: inline-block; transform: rotate(45deg); border-radius: 4px; background: linear-gradient(135deg, #ffffff 0%, #aee9ff 35%, #ffc7e8 65%, #c9b8ff 100%); border: 1.5px solid #e8ecf7; box-shadow: 0 0 6px rgba(174,233,255,.7); }
       .top-btns { display: flex; gap: 8px; margin-top: 12px; }
       .top-btns button {
         flex: 1; min-height: 46px; border-radius: 8px; border: 2px solid var(--line); cursor: pointer;
@@ -214,7 +206,6 @@
       .final-stats { display: flex; gap: 8px; margin: 12px 0 4px; }
       @media (max-width: 400px) {
         .dpad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); }
-        .spell .nm { font-size: 7px; }
       }
     </style>
   </head>
@@ -255,8 +246,7 @@
         </div>
       </div>
 
-
-      <!-- Commentary — swapped to where the controls were, below the spells -->
+      <!-- Commentary — directly below the controls -->
       <div class="log" aria-live="polite">
         <div class="now" id="logNow"></div>
         <div class="prev" id="logPrev"></div>
@@ -278,6 +268,8 @@
           <div class="stat"><span class="k px">TIME</span><span class="v px" id="statTime">0s</span></div>
           <div class="stat"><span class="k px">SLAIN</span><span class="v px" id="statKills">0</span></div>
           <div class="stat"><span class="k px">SWORD</span><span class="v px" id="statStr">×1</span></div>
+          <div class="stat"><span class="k px">LEVEL</span><span class="v px" id="statLevel">0</span></div>
+          <div class="stat"><span class="k px">OPALS</span><span class="v px" id="statOpals">0</span></div>
         </div>
         <button class="sound-btn" id="soundBtn">SOUND: ON</button>
       </div>
@@ -302,7 +294,7 @@
         </ul>
         <p>Walking into an enemy attacks it. Walking into a chest opens it. Your sword deals <b>1 HP</b> before bonuses; guards have <b>3–5 HP</b> and hit you for <b>1 HP</b>. Giants and snakelings play by different rules — see ENEMIES below.</p>
         <h3>MANA SPELLS</h3>
-        <p>The selector beside ATTACK cycles all five spells with its ▲ ▼ arrows — tap the spell name in the middle to cast. The spell buttons work too.</p>
+        <p>The selector beside ATTACK cycles all the spells with its ▲ ▼ arrows — tap the spell name in the middle to cast.</p>
         <ul>
           <li><b>Power</b> — 20 MP: sword hits 3× for 5 moves.</li>
           <li><b>Invisibility</b> — 25 MP: unseen for 5 moves. Guards wander blind. Attacking breaks it.</li>
@@ -344,9 +336,37 @@
           <li><b>Duplication Crown</b> (Doupling) — unlocks the Duplicate spell (50 MP) while equipped.</li>
           <li><b>Blood Gauntlets</b> (Demon) — every kill restores 20 HP.</li>
         </ul>
+        <h3>THE 1000-SECOND RUN — RESETS &amp; OPALS</h3>
+        <p>Every run lasts <b>1000 seconds</b> of game time. When TIME hits 1000 the run ends on the spot — wherever you are, whatever room you're in — and the reset begins. The game pauses while you choose what to carry over.</p>
+        <ul>
+          <li><b>Keep 1 armor set:</b> you may carry <b>one full set</b> you own completely (all 4 pieces — helm, chest, legs, arms) into the next run. You start that run owning and wearing those 4 pieces. Own no complete set, and no armor carries.</li>
+          <li><b>Keep a weapon (from the 2nd reset on):</b> at your second reset and every reset after, you also pick <b>one more</b> boss weapon you own to keep permanently. Kept weapons pile up — reset by reset your permanent arsenal grows, and kept weapons are yours from Room 1 of every later run.</li>
+          <li><b>It gets harder:</b> enemies gain <b>+20% health</b> and <b>+10% damage</b> per reset, compounding — bosses included.</li>
+          <li><b>You get tougher:</b> your <b>base HP rises +10% per reset</b> (before armor multipliers).</li>
+          <li><b>Opals:</b> each reset sets a new <b>opal</b> into the brick wall at the <b>top left of the room</b>. Your opals are your level, on the wall for every room of the run — one per reset survived.</li>
+          <li><b>New run:</b> after a reset you start again at Room 1, TIME back at 0, HP and mana refilled, kept gear in place, one level higher.</li>
+        </ul>
+        <p><b>Death resets all levels.</b> Fall in any room and everything the resets built is wiped: level back to 0, opals gone, kept armor and kept weapons gone, enemy scaling gone, base HP back to 10. A completely fresh start.</p>
         <h3>KEYS</h3>
         <p><span class="kbd">←↑↓→</span> / <span class="kbd">WASD</span> move · <span class="kbd">Space</span> attack · <span class="kbd">1–6</span> spells · <span class="kbd">.</span> wait</p>
         <button class="big-btn green" id="helpClose">GOT IT</button>
+      </div>
+    </div>
+
+    <!-- Reset overlay — the 1000-second run ends, choose what carries over -->
+    <div class="overlay" id="resetOverlay">
+      <div class="sheet">
+        <h2>1000 SECONDS — RUN COMPLETE</h2>
+        <p id="resetText">The run ends. The dungeon reshapes itself, harder than before.</p>
+        <div class="opal-line" id="resetOpals"></div>
+        <h3>KEEP ONE FULL ARMOR SET</h3>
+        <div id="resetArmorChoices"></div>
+        <div id="resetWeaponSection">
+          <h3>KEEP ONE WEAPON — YOURS FOR GOOD</h3>
+          <div id="resetWeaponChoices"></div>
+        </div>
+        <p class="reset-note" id="resetNote"></p>
+        <button class="big-btn green" id="resetConfirmBtn">BEGIN NEXT RUN</button>
       </div>
     </div>
 
@@ -355,6 +375,7 @@
       <div class="sheet">
         <h2>YOU FELL IN ROOM <span id="overRoom">1</span></h2>
         <p>The dungeon keeps your sword. The mana, as always, finds a new hand.</p>
+        <p id="overLevelNote"></p>
         <div class="final-stats">
           <div class="stat"><span class="k px">ROOMS</span><span class="v px" id="overRooms">0</span></div>
           <div class="stat"><span class="k px">SLAIN</span><span class="v px" id="overKills">0</span></div>
@@ -370,6 +391,7 @@
     var COLS = 13, ROWS = 11, TILE = 48, SPR = 12, SCALE = 4;
     var HDR = 40; // vitals band (HP + mana) built into the bottom of the room visual
     var MAXMANA = 100;
+    var RUN_SECONDS = 1000; // every run ends at 1000s of game time and resets
     var SPELL_ORDER = ["power", "invis", "teleport", "heal", "possess", "duplicate"];
     var SEL_NAMES = { power: "POWER", invis: "INVIS", teleport: "TELEPORT", heal: "HEAL", possess: "POSSESS", duplicate: "DUPLICATE" };
     var SPELLS = {
@@ -520,6 +542,7 @@
     function newState() {
       return {
         room: 0, moments: 0, kills: 0, over: false,
+        level: 0, keptWeapons: [], resetPending: false,
         px: 1, py: 5, facing: 1, hp: 10, mana: MAXMANA,
         inventory: freshInventory(),
         equipped: freshEquipped(),
@@ -530,6 +553,16 @@
         entrance: { x: 0, y: 5 }, exit: { x: COLS - 1, y: 5 },
         targeting: null, flashUntil: 0
       };
+    }
+    // Reset / prestige scaling. Level = number of 1000s resets survived.
+    // Player base HP ×1.1 per level (before armor), enemy HP ×1.2 per
+    // level, enemy damage ×1.1 per level — all compounding.
+    function baseHP() { return 10 * Math.pow(1.1, S ? S.level : 0); }
+    function enemyHP(base) { return Math.max(1, Math.round(base * Math.pow(1.2, S.level))); }
+    function enemyDMG(base) { return Math.round(base * Math.pow(1.1, S.level) * 100) / 100; }
+    function armorSetComplete(set) {
+      for (var i = 0; i < SLOTS.length; i++) if (!hasPiece(set, SLOTS[i])) return false;
+      return true;
     }
     function hasPiece(set, slot) { return S.inventory[slot].indexOf(set) !== -1; }
     function hasWeapon(id) { return S.weaponsOwned.indexOf(id) !== -1; }
@@ -543,7 +576,7 @@
       SLOTS.forEach(function (sl) { if (S.equipped[sl]) n++; });
       return n;
     }
-    function maxHP() { return Math.round(10 * Math.pow(1.2, equippedTotal())); }
+    function maxHP() { return Math.round(baseHP() * Math.pow(1.2, equippedTotal())); }
     function setComplete(set) { return equippedCount(set) === 4; }
     function strength() {
       var m = 1 + PIECE_BONUS * equippedCount("gladiator");
@@ -662,10 +695,11 @@
         var roll = Math.random(), type = "guard";
         if (S.room >= 2 && roll < 0.18) type = "giant";
         else if (roll < (S.room >= 2 ? 0.45 : 0.22)) type = "snakeling";
-        var hp = type === "giant" ? randInt(4, 7) : (type === "snakeling" ? randInt(1, 2) : randInt(3, 5));
+        var baseHp = type === "giant" ? randInt(4, 7) : (type === "snakeling" ? randInt(1, 2) : randInt(3, 5));
+        var hp = enemyHP(baseHp);
         S.enemies.push({
           x: ex2, y: ey2, hp: hp, max: hp, type: type,
-          dmg: type === "giant" ? 2 : 1,
+          dmg: enemyDMG(type === "giant" ? 2 : 1),
           retreating: false, possessed: false, flashUntil: 0, slowSkip: false
         });
       }
@@ -679,9 +713,10 @@
           if (isWall(bx, by)) continue;
           if (S.chest && bx === S.chest.x && by === S.chest.y) continue;
           if (manhattan(bx, by, S.px, S.py) < 5) continue;
+          var bossHp = enemyHP(15);
           S.enemies.push({
-            x: bx, y: by, hp: 15, max: 15, type: bt, boss: true,
-            dmg: bt === "knight" ? 2 : 1,
+            x: bx, y: by, hp: bossHp, max: bossHp, type: bt, boss: true,
+            dmg: enemyDMG(bt === "knight" ? 2 : 1),
             retreating: false, possessed: false, flashUntil: 0, slowSkip: false,
             dupTimer: 0, teleportCd: 2
           });
@@ -715,7 +750,7 @@
 
     /* ================= Turn engine ================= */
     function endMoment(skipTick) {
-      if (S.over) return;
+      if (S.over || S.resetPending) return;
       S.moments++;
       S.mana = Math.min(MAXMANA, S.mana + manaRegen());
       if (!skipTick) {
@@ -742,6 +777,149 @@
         }
       }
       updateHUD();
+      // The 1000-second run: when TIME reaches 1000 the run ends and the
+      // reset sequence triggers (unless that last second also killed you —
+      // death wipes levels instead of advancing them).
+      if (!S.over && S.moments >= RUN_SECONDS) beginReset();
+    }
+
+    /* ================= Reset / prestige (1000s runs) ================= */
+    var pendingReset = null;
+    function beginReset() {
+      S.resetPending = true;
+      S.targeting = null;
+      hideTargetBanner();
+      var newLevel = S.level + 1;
+      var eligibleArmor = SETS.filter(function (s) { return armorSetComplete(s); });
+      // From the 2nd reset on, also choose one more weapon to keep for
+      // good: any owned boss weapon not already permanently kept.
+      var eligibleWeapons = [];
+      if (newLevel >= 2) {
+        eligibleWeapons = S.weaponsOwned.filter(function (w) { return w !== "sword" && S.keptWeapons.indexOf(w) === -1; });
+      }
+      pendingReset = {
+        newLevel: newLevel,
+        armorChoice: eligibleArmor.length ? eligibleArmor[0] : null,
+        weaponChoice: eligibleWeapons.length ? eligibleWeapons[0] : null,
+        eligibleArmor: eligibleArmor,
+        eligibleWeapons: eligibleWeapons
+      };
+      document.getElementById("resetText").textContent =
+        "You survived 1000 seconds. Level " + newLevel + " begins: enemies gain +20% health and +10% damage, your base HP rises +10%, and opal #" + newLevel + " is set into the brick wall at the top left of the room.";
+      var opalsEl = document.getElementById("resetOpals");
+      opalsEl.innerHTML = "";
+      for (var i = 0; i < newLevel; i++) {
+        var d = document.createElement("span");
+        d.className = "opal-dot";
+        opalsEl.appendChild(d);
+      }
+      var aBox = document.getElementById("resetArmorChoices");
+      aBox.innerHTML = "";
+      if (!eligibleArmor.length) {
+        var none = document.createElement("p");
+        none.className = "reset-note";
+        none.textContent = "You own no complete set (all 4 pieces of one set), so no armor carries over.";
+        aBox.appendChild(none);
+      } else {
+        var aRow = document.createElement("div");
+        aRow.className = "reset-choices";
+        eligibleArmor.forEach(function (set) {
+          var b = document.createElement("button");
+          b.className = "opt" + (pendingReset.armorChoice === set ? " selected " + set : "");
+          b.textContent = SET_NAMES[set] + " SET";
+          b.setAttribute("data-armor-choice", set);
+          b.addEventListener("click", function () {
+            pendingReset.armorChoice = set;
+            aRow.querySelectorAll(".opt").forEach(function (x) { x.className = "opt"; });
+            b.className = "opt selected " + set;
+          });
+          aRow.appendChild(b);
+        });
+        aBox.appendChild(aRow);
+        var aNote = document.createElement("p");
+        aNote.className = "reset-note";
+        aNote.textContent = "You start the next run owning and wearing the full set you pick. Everything else stays behind.";
+        aBox.appendChild(aNote);
+      }
+      var wSection = document.getElementById("resetWeaponSection");
+      var wBox = document.getElementById("resetWeaponChoices");
+      wBox.innerHTML = "";
+      if (newLevel < 2) {
+        wSection.style.display = "none";
+      } else {
+        wSection.style.display = "";
+        if (!eligibleWeapons.length) {
+          var wNone = document.createElement("p");
+          wNone.className = "reset-note";
+          wNone.textContent = S.keptWeapons.length
+            ? "Every boss weapon you own is already kept for good — nothing new to add this reset."
+            : "You own no boss weapon yet, so there is no weapon to keep this reset. Beat a boss (every 5th room) to win one.";
+          wBox.appendChild(wNone);
+        } else {
+          var wRow = document.createElement("div");
+          wRow.className = "reset-choices";
+          eligibleWeapons.forEach(function (wid) {
+            var b = document.createElement("button");
+            b.className = "opt" + (pendingReset.weaponChoice === wid ? " selected weapon" : "");
+            b.textContent = WEAPONS[wid].name;
+            b.addEventListener("click", function () {
+              pendingReset.weaponChoice = wid;
+              wRow.querySelectorAll(".opt").forEach(function (x) { x.className = "opt"; });
+              b.className = "opt selected weapon";
+            });
+            wRow.appendChild(b);
+          });
+          wBox.appendChild(wRow);
+          var wNote = document.createElement("p");
+          wNote.className = "reset-note";
+          wNote.textContent = "Kept weapons are permanent and pile up reset after reset — you will own it from Room 1 of every run from now on (until death wipes all levels).";
+          wBox.appendChild(wNote);
+        }
+      }
+      var keptSoFar = S.keptWeapons.slice();
+      document.getElementById("resetNote").textContent = keptSoFar.length
+        ? "Already kept for good: " + keptSoFar.map(function (w) { return WEAPONS[w].name; }).join(", ") + "."
+        : "";
+      document.getElementById("resetConfirmBtn").textContent = "BEGIN LEVEL " + newLevel + " — ROOM 1";
+      document.getElementById("resetOverlay").className = "overlay show";
+      SFX.door();
+      updateHUD();
+    }
+    function confirmReset() {
+      if (!pendingReset) return;
+      var newLevel = pendingReset.newLevel;
+      var armorChoice = pendingReset.armorChoice;
+      var keptWeapons = S.keptWeapons.slice();
+      if (pendingReset.weaponChoice && keptWeapons.indexOf(pendingReset.weaponChoice) === -1) keptWeapons.push(pendingReset.weaponChoice);
+      pendingReset = null;
+      document.getElementById("resetOverlay").className = "overlay";
+      // Fresh run, one level higher: Room 1, TIME 0, HP/mana refilled,
+      // kept gear in place, everything else left behind.
+      S = newState();
+      S.level = newLevel;
+      S.keptWeapons = keptWeapons;
+      S.weaponsOwned = ["sword"].concat(keptWeapons);
+      S.weapon = "sword";
+      if (armorChoice) {
+        SLOTS.forEach(function (sl) {
+          S.inventory[sl].push(armorChoice);
+          S.equipped[sl] = armorChoice;
+        });
+      }
+      S.room = 1;
+      S.hp = maxHP();
+      S.mana = MAXMANA;
+      genRoom();
+      floaters = [];
+      buildArmorPanel();
+      buildWeaponPanel();
+      updateHUD();
+      var parts = ["Level " + newLevel + " — Room 1. Opal #" + newLevel + " glimmers in the top-left wall."];
+      if (armorChoice) parts.push("You kept the full " + SET_NAMES[armorChoice] + " set.");
+      if (keptWeapons.length) parts.push("Kept weapons: " + keptWeapons.map(function (w) { return WEAPONS[w].name; }).join(", ") + " — switch in the WEAPON panel.");
+      parts.push("Enemies are +20% health and +10% damage per level; your base HP is up +10% per level. Survive another 1000s to reset again — but death wipes all levels.");
+      log(parts.join(" "));
+      SFX.chest();
     }
 
     function nextRoom() {
@@ -759,7 +937,7 @@
           doupling: "It splits off a 2 HP copy every 3 seconds — kill the prime. Drop it to claim the DUPLICATION CROWN.",
           demon: "It teleports without warning and sees straight through invisibility. Drop it to claim the BLOOD GAUNTLETS."
         };
-        log("Room " + S.room + " — BOSS! " + BOSS_NAMES[bossE.type] + ", 15 HP and it never heals. " + hints[bossE.type] + (S.poisoned ? " The poison still burns in you." : ""));
+        log("Room " + S.room + " — BOSS! " + BOSS_NAMES[bossE.type] + ", " + bossE.max + " HP and it never heals. " + hints[bossE.type] + (S.poisoned ? " The poison still burns in you." : ""));
         updateHUD();
         return;
       }
@@ -777,7 +955,7 @@
     function playerTileBlocked(x, y) { return isWall(x, y); }
 
     function tryMove(dx, dy) {
-      if (!S || S.over || S.targeting) return;
+      if (!S || S.over || S.resetPending || S.targeting) return;
       if (dx !== 0) S.facing = dx;
       if (S.host) { hostMove(dx, dy); return; }
       var nx = S.px + dx, ny = S.py + dy;
@@ -859,7 +1037,7 @@
     }
 
     function doAttack() {
-      if (!S || S.over || S.targeting) return;
+      if (!S || S.over || S.resetPending || S.targeting) return;
       if (S.host) {
         // possessed body attacks an adjacent guard
         var adj = adjacentEnemies(S.host.x, S.host.y).filter(function (e) { return e !== S.host; });
@@ -901,7 +1079,7 @@
     }
 
     function doWait() {
-      if (!S || S.over || S.targeting) return;
+      if (!S || S.over || S.resetPending || S.targeting) return;
       log(S.host ? "Your host waits, twitching." : "You hold still and listen. One second passes.");
       endMoment(false);
     }
@@ -971,7 +1149,7 @@
       return opts.length ? opts[randInt(0, opts.length - 1)] : null;
     }
     function castSpell(name) {
-      if (!S || S.over) return;
+      if (!S || S.over || S.resetPending) return;
       var sIdx = SPELL_ORDER.indexOf(name);
       if (sIdx >= 0) selIndex = sIdx;
       if (S.targeting) { var prevTarget = S.targeting; cancelTargeting(); if (prevTarget === name) return; }
@@ -1047,7 +1225,7 @@
     }
 
     function boardTap(tx, ty) {
-      if (!S || S.over || !S.targeting) return;
+      if (!S || S.over || S.resetPending || !S.targeting) return;
       if (S.targeting === "teleport") {
         var d = Math.max(Math.abs(tx - S.px), Math.abs(ty - S.py));
         var blocked = isWall(tx, ty) || enemyAt(tx, ty) ||
@@ -1188,19 +1366,19 @@
         S.flashUntil = performance.now() + 200;
         floater(S.px, S.py, "-" + dmg, "#ff5147");
         SFX.hurt();
-        if (e.type === "giant") log("The giant's club slams you! −2 HP.");
+        if (e.type === "giant") log("The giant's club slams you! −" + fmtNum(dmg) + " HP.");
         else if (e.type === "knight") {
-          if (!S.poisoned) { S.poisoned = true; log("The Black Knight's cursed blade slams you! −2 HP — and its poison burns in the wound: −1 HP every second until you cast Heal."); }
-          else log("The Black Knight slams you again! −2 HP, and the poison keeps burning.");
+          if (!S.poisoned) { S.poisoned = true; log("The Black Knight's cursed blade slams you! −" + fmtNum(dmg) + " HP — and its poison burns in the wound: −1 HP every second until you cast Heal."); }
+          else log("The Black Knight slams you again! −" + fmtNum(dmg) + " HP, and the poison keeps burning.");
         }
         else if (e.type === "snakeling") {
-          if (!S.poisoned) { S.poisoned = true; log("The snakeling bites you — poisoned! −1 HP every second until you cast Heal."); }
-          else log("The snakeling bites you again! −1 HP, and the poison keeps burning.");
+          if (!S.poisoned) { S.poisoned = true; log("The snakeling bites you — poisoned! −" + fmtNum(dmg) + " HP, and −1 HP every second until you cast Heal."); }
+          else log("The snakeling bites you again! −" + fmtNum(dmg) + " HP, and the poison keeps burning.");
         }
-        else if (e.type === "demon") log("The demon rakes you with burning claws! −1 HP.");
-        else if (e.type === "doupling") log("The Doupling batters you with doubled fists! −1 HP.");
-        else if (e.type === "copy") log("A Doupling copy batters you! −1 HP.");
-        else log("A guard's blade finds you! −1 HP.");
+        else if (e.type === "demon") log("The demon rakes you with burning claws! −" + fmtNum(dmg) + " HP.");
+        else if (e.type === "doupling") log("The Doupling batters you with doubled fists! −" + fmtNum(dmg) + " HP.");
+        else if (e.type === "copy") log("A Doupling copy batters you! −" + fmtNum(dmg) + " HP.");
+        else log("A guard's blade finds you! −" + fmtNum(dmg) + " HP.");
         if (S.hp <= 0) { gameOver(); }
       } else if (target.ent.isDup) {
         S.dup.hp -= dmg;
@@ -1336,7 +1514,8 @@
       }
       if (!opts.length) return;
       var pick = opts[randInt(0, opts.length - 1)];
-      S.enemies.push({ x: pick[0], y: pick[1], hp: 2, max: 2, type: "copy", dmg: 1, retreating: false, possessed: false, flashUntil: 0, slowSkip: false });
+      var copyHp = enemyHP(2);
+      S.enemies.push({ x: pick[0], y: pick[1], hp: copyHp, max: copyHp, type: "copy", dmg: enemyDMG(1), retreating: false, possessed: false, flashUntil: 0, slowSkip: false });
       floater(pick[0], pick[1], "SPLIT!", "#7fd4ff");
       log("The Doupling splits — a copy peels off with 2 HP! Kill the prime to stop them coming.");
     }
@@ -1412,6 +1591,11 @@
       document.getElementById("overRooms").textContent = S.room;
       document.getElementById("overKills").textContent = S.kills;
       document.getElementById("overTime").textContent = S.moments + "s";
+      // Death resets ALL levels: opals, kept armor/weapons and scaling
+      // are wiped — the next game (TRY AGAIN / NEW GAME) starts at level 0.
+      document.getElementById("overLevelNote").textContent = S.level > 0
+        ? "Death resets all levels: your level " + S.level + ", its " + S.level + (S.level === 1 ? " opal" : " opals") + ", kept armor and kept weapons, and the +" + Math.round((Math.pow(1.1, S.level) - 1) * 100) + "% base HP are all wiped. The next run starts completely fresh at level 0."
+        : "";
       document.getElementById("overOverlay").className = "overlay show";
     }
 </script>
@@ -1524,6 +1708,34 @@
       S.walls.forEach(function (k) { var p = k.split(","); drawWall(+p[0], +p[1]); });
       drawDoor(S.entrance.x, S.entrance.y, false);
       drawDoor(S.exit.x, S.exit.y, true);
+      // Opals: one gem per reset level, set into the brick wall at the
+      // top left of the room, accumulating left to right along the top wall.
+      if (S.level > 0) {
+        for (var oi = 0; oi < S.level; oi++) {
+          var perRow = 17;
+          var orow = Math.floor(oi / perRow), ocol = oi % perRow;
+          var ocx = 15 + ocol * 17, ocy = orow === 0 ? 15 : 34;
+          if (orow > 1) { ocy = 24; ocx = 15 + (oi % 34) * 17; }
+          ctx.save();
+          ctx.translate(ocx, ocy);
+          ctx.rotate(Math.PI / 4);
+          var og = ctx.createLinearGradient(-6, -6, 6, 6);
+          og.addColorStop(0, "#ffffff");
+          og.addColorStop(0.35, "#aee9ff");
+          og.addColorStop(0.65, "#ffc7e8");
+          og.addColorStop(1, "#c9b8ff");
+          ctx.fillStyle = og;
+          ctx.strokeStyle = "rgba(232,236,247,.95)";
+          ctx.lineWidth = 1.2;
+          var osz = 6 + 1.2 * Math.sin(now / 400 + oi);
+          ctx.beginPath();
+          ctx.rect(-osz / 1.4, -osz / 1.4, osz * 1.42, osz * 1.42);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "rgba(255,255,255,.9)";
+          ctx.fillRect(-2, -2, 3, 3);
+          ctx.restore();
+        }
+      }
       // teleport targeting highlight
       if (S.targeting === "teleport") {
         for (y = 0; y < ROWS; y++) for (x = 0; x < COLS; x++) {
@@ -1654,11 +1866,14 @@
       document.getElementById("statTime").textContent = S.moments + "s";
       document.getElementById("statKills").textContent = S.kills;
       document.getElementById("statStr").textContent = "×" + fmtNum(strength());
+      document.getElementById("statLevel").textContent = S.level;
+      document.getElementById("statOpals").textContent = S.level;
       // effect chips
       var chips = [];
       var bossE2 = null;
       S.enemies.forEach(function (e) { if (e.boss) bossE2 = e; });
-      if (bossE2) chips.push('<span class="fx-chip on-boss">BOSS · ' + BOSS_NAMES[bossE2.type].toUpperCase() + ' · ' + Math.max(0, Math.ceil(bossE2.hp)) + '/15 HP</span>');
+      if (bossE2) chips.push('<span class="fx-chip on-boss">BOSS · ' + BOSS_NAMES[bossE2.type].toUpperCase() + ' · ' + Math.max(0, Math.ceil(bossE2.hp)) + '/' + bossE2.max + ' HP</span>');
+      chips.push('<span class="fx-chip on-set">LEVEL ' + S.level + ' · ' + S.level + (S.level === 1 ? ' OPAL' : ' OPALS') + ' · RESET IN ' + Math.max(0, RUN_SECONDS - S.moments) + 's</span>');
       if (S.dup) chips.push('<span class="fx-chip on-invis">DUPLICATE · ' + Math.max(0, Math.ceil(S.dup.hp)) + ' HP</span>');
       if (S.fx.power > 0) chips.push('<span class="fx-chip on-power">POWER ×3 · ' + S.fx.power + '</span>');
       if (S.fx.invis > 0) chips.push('<span class="fx-chip on-invis">INVISIBLE · ' + S.fx.invis + '</span>');
@@ -1670,23 +1885,7 @@
       });
       if (speedBonus() > 0) chips.push('<span class="fx-chip">' + (S.speedCredit >= 1 ? "FREE MOVE READY" : "SPEED +" + Math.round(speedBonus() * 100) + "%") + '</span>');
       document.getElementById("fxRow").innerHTML = chips.join("");
-      // spell buttons
-      document.querySelectorAll(".spell").forEach(function (btn) {
-        var name = btn.getAttribute("data-spell");
-        var sp = SPELLS[name];
-        btn.classList.toggle("cant", S.mana < sp.cost || (name === "duplicate" && S.weapon !== "crown"));
-        btn.classList.toggle("active", (name === "power" && S.fx.power > 0) || (name === "invis" && S.fx.invis > 0) || (name === "possess" && S.fx.possess > 0));
-        btn.classList.toggle("targeting", S.targeting === name);
-        var dur = btn.querySelector(".dur");
-        if (name === "power" && S.fx.power > 0) dur.textContent = S.fx.power + " left";
-        else if (name === "invis" && S.fx.invis > 0) dur.textContent = S.fx.invis + " left";
-        else if (name === "possess" && S.fx.possess > 0) dur.textContent = S.fx.possess + " left";
-        else if (name === "duplicate" && !hasWeapon("crown")) dur.textContent = "LOCKED";
-        else if (name === "duplicate" && S.weapon !== "crown") dur.textContent = "CROWN OFF";
-        else if (name === "duplicate" && S.dup) dur.textContent = "ACTIVE";
-        else dur.textContent = "";
-      });
-      // mana action selector (beside ATTACK) — mirrors the selected spell's state
+      // mana action selector (beside ATTACK) — shows the selected spell's state
       var selName = SPELL_ORDER[selIndex];
       var selSp = SPELLS[selName];
       document.getElementById("selName").textContent = SEL_NAMES[selName];
@@ -1822,9 +2021,6 @@
     document.getElementById("selUp").addEventListener("click", function () { cycleSel(-1); });
     document.getElementById("selDown").addEventListener("click", function () { cycleSel(1); });
     document.getElementById("selCast").addEventListener("click", function () { castSpell(SPELL_ORDER[selIndex]); });
-    document.querySelectorAll(".spell").forEach(function (b) {
-      b.addEventListener("click", function () { castSpell(b.getAttribute("data-spell")); });
-    });
     canvas.addEventListener("click", function (ev) {
       var r = canvas.getBoundingClientRect();
       var px = (ev.clientX - r.left) / r.width * canvas.width;
@@ -1844,8 +2040,11 @@
     document.getElementById("helpClose").addEventListener("click", function () {
       document.getElementById("helpOverlay").className = "overlay";
     });
+    document.getElementById("resetConfirmBtn").addEventListener("click", confirmReset);
     function restart() {
       document.getElementById("overOverlay").className = "overlay";
+      document.getElementById("resetOverlay").className = "overlay";
+      pendingReset = null;
       hideTargetBanner();
       startGame();
     }
@@ -1875,14 +2074,19 @@
 
     /* ================= Start ================= */
     function startGame() {
+      // A fresh game is always level 0 — death (and NEW GAME) wipes all
+      // levels, opals, kept armor and kept weapons. Only a 1000s reset
+      // (confirmReset) carries a level forward.
+      pendingReset = null;
       S = newState();
       S.room = 1;
+      S.hp = maxHP();
       genRoom();
       floaters = [];
       buildArmorPanel();
       buildWeaponPanel();
       updateHUD();
-      log("Brains Over Braun — Room 1. The chest holds loot, the gold-rimmed door leads down. Every choice costs a second — move, attack, or action, the guards get one too. Spend them well.");
+      log("Brains Over Braun — Room 1, Level 0. The chest holds loot, the gold-rimmed door leads down. Every choice costs a second — move, attack, or action, the guards get one too. Survive 1000 seconds to reset, gain an opal and level up — but death wipes all levels.");
     }
     startGame();
     requestAnimationFrame(render);
